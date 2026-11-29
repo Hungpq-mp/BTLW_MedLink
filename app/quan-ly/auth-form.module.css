@@ -1,0 +1,481 @@
+.page {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background:
+    radial-gradient(circle at 10% 14%, rgba(13, 114, 92, 0.07), transparent 30%),
+    #f3f6f5;
+}
+
+.shell {
+  width: min(100%, 1060px);
+  min-height: 620px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(410px, 0.92fr);
+  overflow: hidden;
+  border: 1px solid #e3ebe7;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 24px 72px rgba(20, 55, 44, 0.11);
+}
+
+.brandPanel {
+  position: relative;
+  display: flex;
+  min-height: 620px;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 38px 42px 32px;
+  background: linear-gradient(145deg, #0e5a4c 0%, #0b493f 72%, #083e37 100%);
+  color: #f5fffb;
+}
+
+.brand {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.4px;
+  text-decoration: none;
+}
+
+.brandMark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid rgba(226, 255, 243, 0.3);
+  border-radius: 11px;
+  background: rgba(239, 255, 247, 0.12);
+  color: #d7f6e8;
+}
+
+.brandCopy {
+  position: relative;
+  z-index: 1;
+  max-width: 430px;
+  margin: auto 0;
+  padding: 44px 0 52px;
+}
+
+.kicker,
+.eyebrow {
+  color: #79c5ac;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1.2px;
+}
+
+.brandCopy h1 {
+  max-width: 410px;
+  margin: 17px 0 14px;
+  color: #f4fff9;
+  font-size: clamp(30px, 3.6vw, 42px);
+  font-weight: 650;
+  letter-spacing: -1.7px;
+  line-height: 1.12;
+}
+
+.brandCopy p {
+  max-width: 390px;
+  margin: 0;
+  color: #c3ddd4;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.trustCard {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  max-width: 400px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid rgba(218, 250, 234, 0.16);
+  border-radius: 13px;
+  background: rgba(242, 255, 249, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+.trustIcon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  background: rgba(179, 235, 208, 0.14);
+  color: #b9efd2;
+}
+
+.trustCard > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trustCard strong {
+  color: #effaf5;
+  font-size: 12px;
+}
+
+.trustCard small {
+  color: #c0ddd2;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.decorativeOrbit {
+  position: absolute;
+  right: -102px;
+  bottom: 88px;
+  width: 300px;
+  height: 300px;
+  border: 1px solid rgba(193, 241, 217, 0.12);
+  border-radius: 50%;
+}
+
+.decorativeOrbit::before,
+.decorativeOrbit::after {
+  position: absolute;
+  inset: 28px;
+  border: 1px solid rgba(193, 241, 217, 0.1);
+  border-radius: 50%;
+  content: "";
+}
+
+.decorativeOrbit::after {
+  inset: 62px;
+}
+
+.decorativeOrbit span {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8bd3b3;
+  box-shadow: 0 0 18px rgba(139, 211, 179, 0.6);
+}
+
+.decorativeOrbit span:nth-child(1) {
+  top: 48px;
+  left: 65px;
+}
+
+.decorativeOrbit span:nth-child(2) {
+  right: 36px;
+  bottom: 84px;
+  width: 6px;
+  height: 6px;
+}
+
+.decorativeOrbit span:nth-child(3) {
+  top: 140px;
+  left: 25px;
+  width: 5px;
+  height: 5px;
+}
+
+.formPanel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 30px 40px 23px;
+}
+
+.backLink {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 7px;
+  color: #71827b;
+  font-size: 11px;
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.backLink:hover {
+  color: #08745c;
+}
+
+.formContent {
+  width: min(100%, 370px);
+  margin: auto;
+  padding: 32px 0;
+}
+
+.formIcon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 21px;
+  place-items: center;
+  border: 1px solid #d9eee5;
+  border-radius: 14px;
+  background: #eaf5f1;
+  color: #08745c;
+}
+
+.formContent .eyebrow {
+  margin: 0 0 8px;
+  color: #66877c;
+  font-size: 9px;
+}
+
+.formContent h2 {
+  margin: 0;
+  color: #17342d;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.9px;
+}
+
+.subtitle {
+  margin: 8px 0 25px;
+  color: #788982;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #42564f;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.field input {
+  width: 100%;
+  height: 45px;
+  padding: 0 12px;
+  border: 1px solid #dfe8e3;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: #19372e;
+  font-size: 12px;
+  font-weight: 400;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.field input::placeholder {
+  color: #a8b4ae;
+}
+
+.field input:focus-visible {
+  border-color: #65a891;
+  box-shadow: 0 0 0 3px rgba(8, 116, 92, 0.11);
+}
+
+.passwordField {
+  position: relative;
+  display: block;
+}
+
+.passwordField input {
+  padding-right: 44px;
+}
+
+.visibilityButton {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  transform: translateY(-50%);
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #7b8d85;
+  cursor: pointer;
+}
+
+.visibilityButton:hover {
+  background: #f2f7f4;
+  color: #08745c;
+}
+
+.visibilityButton:focus-visible,
+.submitButton:focus-visible,
+.backLink:focus-visible,
+.switchMode a:focus-visible,
+.brand:focus-visible {
+  outline: 2px solid #0a8064;
+  outline-offset: 3px;
+}
+
+.error {
+  margin: -3px 0 0;
+  color: #b42318;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.submitButton {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 9px;
+  background: #0d725c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 5px 12px rgba(13, 114, 92, 0.16);
+  transition: background 150ms ease, transform 150ms ease;
+  cursor: pointer;
+}
+
+.submitButton:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #075e4c;
+}
+
+.submitButton:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+.switchMode {
+  margin: 20px 0 0;
+  color: #7d8c86;
+  font-size: 11px;
+  text-align: center;
+}
+
+.switchMode a {
+  color: #08745c;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.switchMode a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.securityNote {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 7px;
+  margin: 25px 0 0;
+  color: #86958e;
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.securityNote svg {
+  flex: 0 0 auto;
+  color: #3c9678;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #eef2f0;
+  color: #9aa7a1;
+  font-size: 9px;
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: 16px;
+  }
+
+  .shell {
+    width: min(100%, 520px);
+    min-height: 0;
+    grid-template-columns: 1fr;
+    border-radius: 17px;
+  }
+
+  .brandPanel {
+    min-height: 220px;
+    padding: 24px 25px 22px;
+  }
+
+  .brandCopy {
+    max-width: 430px;
+    margin: 24px 0 0;
+    padding: 0 0 2px;
+  }
+
+  .brandCopy h1 {
+    max-width: 370px;
+    margin: 10px 0 8px;
+    font-size: 25px;
+    letter-spacing: -0.9px;
+  }
+
+  .brandCopy p {
+    max-width: 390px;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  .kicker {
+    font-size: 8px;
+  }
+
+  .trustCard {
+    display: none;
+  }
+
+  .decorativeOrbit {
+    right: -190px;
+    bottom: -155px;
+    width: 300px;
+    height: 300px;
+  }
+
+  .formPanel {
+    min-height: 475px;
+    padding: 21px 25px 18px;
+  }
+
+  .formContent {
+    padding: 32px 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .page {
+    padding: 10px;
+  }
+
+  .brandPanel {
+    min-height: 205px;
+    padding: 20px;
+  }
+
+  .formPanel {
+    padding: 18px 20px 16px;
+  }
+
+  .formContent h2 {
+    font-size: 24px;
+  }
+}
