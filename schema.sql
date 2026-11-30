@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Cơ sở dữ liệu: Nền tảng quản lý nhà thuốc, tìm thuốc, SOS cấp cứu,
 -- bản đồ AED và chia sẻ thuốc (không kê đơn).
--- PostgreSQL 15 trở lên, có PostGIS. Phiên bản lược đồ: 1.1
+-- PostgreSQL 15 trở lên, có PostGIS. Phiên bản lược đồ: 1.2
 --
 -- Quy ước:
 --   * Khóa chính uuid (gen_random_uuid) trừ các bảng nhật ký dùng bigint.
@@ -95,6 +95,15 @@ BEGIN
   END IF;
 END
 $$;
+
+CREATE TABLE IF NOT EXISTS core.user_prescription (
+  auth_user_id text PRIMARY KEY
+    REFERENCES core.app_user(auth_user_id) ON DELETE CASCADE,
+  medicines jsonb NOT NULL DEFAULT '[]'::jsonb
+    CHECK (jsonb_typeof(medicines) = 'array'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 
 CREATE TABLE IF NOT EXISTS core.system_role (
   code text PRIMARY KEY,

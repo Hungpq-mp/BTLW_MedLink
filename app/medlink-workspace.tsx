@@ -2,23 +2,52 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { authClient } from '@/lib/auth-client'
+import { parsePrescriptionMedicines, type PrescriptionMedicine } from '@/lib/prescription'
 import {
-  Activity, ArrowDownUp, ArrowLeft, ArrowRight, Bookmark, Check, ChevronDown,
+  Activity, ArrowDownUp, ArrowLeft, ArrowRight, Bookmark, Camera, Check, ChevronDown,
   CircleHelp, Clock3, Cross, FilePlus2, Filter, HeartPulse, Map, MapPin,
-  LogOut, MessageCircle, Navigation, Package, Plus, Search, Settings, ShieldCheck,
+  ImagePlus, LogOut, MessageCircle, Navigation, Package, Plus, Search, Settings, ShieldCheck,
   Siren, Store, Truck, UserRound, X,
 } from 'lucide-react'
 
 type Section = 'search' | 'share'
 
 const pharmacies = [
-  { name: 'Nhà thuốc Minh Châu', address: '45 Tràng Tiền, Hoàn Kiếm', distance: '350 m', hours: 'Đang mở · đến 22:00', stock: 'Đủ 3/3 thuốc', price: '96.000đ', color: 'mint' },
-  { name: 'Nhà thuốc An Khang', address: '18 Hàng Bông, Hoàn Kiếm', distance: '800 m', hours: 'Mở 24/7', stock: 'Đủ 3/3 thuốc', price: '102.000đ', color: 'blue' },
-  { name: 'Nhà thuốc Phúc Lâm', address: '102 Phùng Hưng, Hoàn Kiếm', distance: '1,2 km', hours: 'Sắp đóng · đến 21:00', stock: 'Thiếu Amoxicillin', price: '41.000đ', color: 'amber' },
-  { name: 'Nhà thuốc Hồng Lan', address: '27 Lý Thường Kiệt, Hoàn Kiếm', distance: '1,8 km', hours: 'Đang mở · đến 23:00', stock: 'Đủ 2/3 thuốc', price: '78.000đ', color: 'rose' },
+  { name: 'Nhà thuốc Minh Châu', address: '45 Tràng Tiền, Hoàn Kiếm', distance: '350 m', hours: 'Đang mở · đến 22:00', price: '96.000đ', color: 'mint', medicines: ['Paracetamol 500mg', 'Amoxicillin 500mg', 'Vitamin C 500mg'] },
+  { name: 'Nhà thuốc An Khang', address: '18 Hàng Bông, Hoàn Kiếm', distance: '800 m', hours: 'Mở 24/7', price: '102.000đ', color: 'blue', medicines: ['Paracetamol 500mg', 'Amoxicillin 500mg', 'Vitamin C 500mg'] },
+  { name: 'Nhà thuốc Phúc Lâm', address: '102 Phùng Hưng, Hoàn Kiếm', distance: '1,2 km', hours: 'Sắp đóng · đến 21:00', price: '41.000đ', color: 'amber', medicines: ['Paracetamol 500mg', 'Vitamin C 500mg'] },
+  { name: 'Nhà thuốc Hồng Lan', address: '27 Lý Thường Kiệt, Hoàn Kiếm', distance: '1,8 km', hours: 'Đang mở · đến 23:00', price: '78.000đ', color: 'rose', medicines: ['Paracetamol 500mg', 'Amoxicillin 500mg'] },
 ]
+
+const initialPrescription: PrescriptionMedicine[] = []
+
+function createPrescriptionMedicine(): PrescriptionMedicine {
+  return { id: crypto.randomUUID(), name: '', quantity: '', requiresPrescription: false }
+}
+
+function getPrescriptionResponse(payload: unknown) {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload) || !('medicines' in payload)) {
+    return null
+  }
+  return parsePrescriptionMedicines(payload.medicines)
+}
+
+function getApiErrorMessage(payload: unknown) {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload) || !('error' in payload)) {
+    return null
+  }
+  return typeof payload.error === 'string' ? payload.error : null
+}
+
+function normalizeSearch(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('vi')
+    .replace(/đ/g, 'd')
+}
 
 const sharedMeds = [
   { name: 'Panadol Extra', detail: '2 vỉ (20 viên) · HSD 09/2027', distance: 'khoảng 400 m', status: 'Dược sĩ đã kiểm tra tại NT Minh Châu', tone: 'verified' },
@@ -60,18 +89,454 @@ function MapCanvas({ section, emergency }: { section: Section; emergency: boolea
 }
 
 function SearchPanel({ onEmergency }: { onEmergency: () => void }) {
+  const { data: session, isPending: sessionPending } = authClient.useSession()
+  const accountId = session?.user.id
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('Gần nhất')
   const [reserved, setReserved] = useState<string | null>(null)
-  const filteredPharmacies = useMemo(() => pharmacies.filter((pharmacy) => `${pharmacy.name} ${pharmacy.stock}`.toLowerCase().includes(query.toLowerCase())), [query])
+  const [prescription, setPrescription] = useState(initialPrescription)
+  const [draftPrescription, setDraftPrescription] = useState(initialPrescription)
+  const [isEditingPrescription, setIsEditingPrescription] = useState(false)
+  const [prescriptionError, setPrescriptionError] = useState('')
+  const [prescriptionLoadError, setPrescriptionLoadError] = useState('')
+  const [prescriptionLoadAttempt, setPrescriptionLoadAttempt] = useState(0)
+  const [prescriptionStatus, setPrescriptionStatus] = useState<'loading' | 'ready' | 'guest' | 'error'>('loading')
+  const [isSavingPrescription, setIsSavingPrescription] = useState(false)
+  const [prescriptionImage, setPrescriptionImage] = useState<{ file: File; previewUrl: string } | null>(null)
+  const [prescriptionImageError, setPrescriptionImageError] = useState('')
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null)
+  const [isCameraOpen, setIsCameraOpen] = useState(false)
+  const [cameraError, setCameraError] = useState('')
+  const [cameraSupported, setCameraSupported] = useState(true)
+  const cameraRequestIdRef = useRef(0)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const uploadInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!prescriptionImage) return
+    return () => URL.revokeObjectURL(prescriptionImage.previewUrl)
+  }, [prescriptionImage])
+
+  useEffect(() => {
+    if (!cameraStream) return
+    const video = videoRef.current
+    if (video) video.srcObject = cameraStream
+    return () => {
+      if (video) video.srcObject = null
+      cameraStream.getTracks().forEach((track) => track.stop())
+    }
+  }, [cameraStream])
+
+  useEffect(() => () => {
+    cameraRequestIdRef.current += 1
+  }, [])
+
+  useEffect(() => {
+    if (sessionPending) return
+
+    setPrescription([])
+    setDraftPrescription([])
+    setIsEditingPrescription(false)
+    setPrescriptionError('')
+    setPrescriptionLoadError('')
+    setPrescriptionImage(null)
+    setIsCameraOpen(false)
+    setCameraStream(null)
+
+    if (!accountId) {
+      setPrescriptionStatus('guest')
+      return
+    }
+
+    const controller = new AbortController()
+    setPrescriptionStatus('loading')
+
+    const loadPrescription = async () => {
+      try {
+        const response = await fetch('/api/prescription', {
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        const payload: unknown = await response.json()
+        if (!response.ok) {
+          throw new Error(getApiErrorMessage(payload) ?? 'Không thể tải đơn thuốc. Vui lòng thử lại.')
+        }
+
+        const medicines = getPrescriptionResponse(payload)
+        if (!medicines) throw new Error('Dữ liệu đơn thuốc không hợp lệ.')
+        setPrescription(medicines)
+        setPrescriptionStatus('ready')
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setPrescriptionLoadError(error instanceof Error ? error.message : 'Không thể tải đơn thuốc. Vui lòng thử lại.')
+        setPrescriptionStatus('error')
+      }
+    }
+
+    void loadPrescription()
+    return () => controller.abort()
+  }, [accountId, prescriptionLoadAttempt, sessionPending])
+
+  const filteredPharmacies = useMemo(() => {
+    const normalizedQuery = normalizeSearch(query.trim())
+    return pharmacies
+      .map((pharmacy) => {
+        const missingMedicines = prescription.filter((medicine) =>
+          !pharmacy.medicines.some((availableMedicine) =>
+            normalizeSearch(availableMedicine) === normalizeSearch(medicine.name),
+          ),
+        )
+        const availableCount = prescription.length - missingMedicines.length
+        return {
+          ...pharmacy,
+          availableCount,
+          stock: missingMedicines.length === 0
+            ? `Đủ ${availableCount}/${prescription.length} thuốc`
+            : missingMedicines.length === 1
+              ? `Thiếu ${missingMedicines[0].name}`
+              : `Thiếu ${missingMedicines.length} thuốc`,
+        }
+      })
+      .filter((pharmacy) => pharmacy.availableCount > 0)
+      .filter((pharmacy) =>
+        normalizeSearch(`${pharmacy.name} ${pharmacy.medicines.join(' ')}`).includes(normalizedQuery),
+      )
+  }, [prescription, query])
+
+  const startEditingPrescription = () => {
+    setDraftPrescription(prescription.length
+      ? prescription.map((medicine) => ({ ...medicine }))
+      : [createPrescriptionMedicine()])
+    setPrescriptionError('')
+    setIsEditingPrescription(true)
+  }
+
+  const cancelEditingPrescription = () => {
+    setIsEditingPrescription(false)
+    setPrescriptionError('')
+  }
+
+  const savePrescription = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (draftPrescription.some((medicine) => !medicine.name.trim() || !medicine.quantity.trim())) {
+      setPrescriptionError('Nhập tên thuốc và số lượng, hoặc xóa dòng chưa dùng.')
+      return
+    }
+
+    if (!accountId) {
+      setPrescriptionError('Đăng nhập để lưu đơn thuốc theo tài khoản.')
+      return
+    }
+
+    const medicinesToSave = draftPrescription.map((medicine) => ({
+      ...medicine,
+      name: medicine.name.trim(),
+      quantity: medicine.quantity.trim(),
+    }))
+
+    setIsSavingPrescription(true)
+    setPrescriptionError('')
+    try {
+      const response = await fetch('/api/prescription', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ medicines: medicinesToSave }),
+      })
+      const payload: unknown = await response.json()
+      if (!response.ok) {
+        setPrescriptionError(getApiErrorMessage(payload) ?? 'Không thể lưu đơn thuốc. Vui lòng thử lại.')
+        return
+      }
+
+      const savedMedicines = getPrescriptionResponse(payload)
+      if (!savedMedicines) {
+        setPrescriptionError('Không thể xác nhận đơn thuốc đã lưu. Vui lòng tải lại trang.')
+        return
+      }
+
+      setPrescription(savedMedicines)
+      setPrescriptionStatus('ready')
+      setIsEditingPrescription(false)
+    } catch {
+      setPrescriptionError('Không thể kết nối để lưu đơn thuốc. Vui lòng thử lại.')
+    } finally {
+      setIsSavingPrescription(false)
+    }
+  }
+
+  const handlePrescriptionImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const image = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!image) return
+
+    if (!image.type.startsWith('image/')) {
+      setPrescriptionImageError('Vui lòng chọn tệp hình ảnh.')
+      return
+    }
+
+    setPrescriptionImage({ file: image, previewUrl: URL.createObjectURL(image) })
+    setPrescriptionImageError('')
+  }
+
+  const openCamera = async () => {
+    const requestId = ++cameraRequestIdRef.current
+    setIsCameraOpen(true)
+    setCameraError('')
+    setCameraStream(null)
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraSupported(false)
+      setCameraError('Trình duyệt không hỗ trợ camera. Hãy dùng Tải ảnh lên hoặc mở trang qua HTTPS.')
+      return
+    }
+
+    setCameraSupported(true)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' } },
+      })
+      if (requestId !== cameraRequestIdRef.current) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      setCameraStream(stream)
+    } catch (error) {
+      if (requestId !== cameraRequestIdRef.current) return
+      setCameraError(
+        error instanceof DOMException && error.name === 'NotAllowedError'
+          ? 'Bạn cần cho phép truy cập camera trong trình duyệt để chụp ảnh.'
+          : 'Không thể mở camera. Hãy kiểm tra thiết bị hoặc dùng Tải ảnh lên.',
+      )
+    }
+  }
+
+  const closeCamera = () => {
+    cameraRequestIdRef.current += 1
+    cameraStream?.getTracks().forEach((track) => track.stop())
+    setCameraStream(null)
+    setIsCameraOpen(false)
+    setCameraError('')
+  }
+
+  const capturePrescriptionPhoto = () => {
+    const video = videoRef.current
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setCameraError('Camera chưa sẵn sàng. Vui lòng đợi rồi thử lại.')
+      return
+    }
+
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    const context = canvas.getContext('2d')
+    if (!context) {
+      setCameraError('Không thể chụp ảnh trên thiết bị này.')
+      return
+    }
+
+    context.drawImage(video, 0, 0, canvas.width, canvas.height)
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setCameraError('Không thể tạo ảnh. Vui lòng thử lại.')
+        return
+      }
+
+      const file = new File([blob], `don-thuoc-${Date.now()}.jpg`, { type: 'image/jpeg' })
+      setPrescriptionImage({ file, previewUrl: URL.createObjectURL(file) })
+      setPrescriptionImageError('')
+      closeCamera()
+    }, 'image/jpeg', 0.92)
+  }
+
   return <>
     <header className="panel-heading"><div><p className="eyebrow">MEDLINK · CỘNG ĐỒNG SỨC KHỎE</p><h1>Tìm thuốc</h1></div><button className="emergency-button" onClick={onEmergency}><Siren size={15} /> Cấp cứu</button></header>
     <div className="panel-scroll">
       <label className="searchbox"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nhập tên thuốc" aria-label="Nhập tên thuốc" /><button aria-label="Bộ lọc"><Filter size={15} /></button></label>
-      <div className="prescription-card"><div className="prescription-head"><span><FilePlus2 size={14} /> Thuốc từ đơn thuốc</span><button>Sửa</button></div><div className="prescription-row"><span>Paracetamol 500mg</span><span>10 viên</span></div><div className="prescription-row"><span>Amoxicillin 500mg <em>Kê đơn</em></span><span>14 viên</span></div><div className="prescription-row"><span>Vitamin C 500mg</span><span>10 viên</span></div><p>Kiểm tra lại tên và số lượng, chỉ chia sẻ toa có thể bị đọc sai.</p></div>
+      <div className="prescription-card">
+        <div className="prescription-head">
+          <span><FilePlus2 size={14} /> Thuốc từ đơn thuốc</span>
+          {!isEditingPrescription && (
+            <button
+              type="button"
+              className="prescription-edit-trigger"
+              onClick={startEditingPrescription}
+              disabled={prescriptionStatus === 'loading' || prescriptionStatus === 'error'}
+              aria-label={prescription.length ? 'Chỉnh sửa thuốc trong đơn' : 'Thêm thuốc vào đơn'}
+              title={prescription.length ? 'Chỉnh sửa thuốc trong đơn' : 'Thêm thuốc vào đơn'}
+            >
+              <Plus size={16} />
+            </button>
+          )}
+        </div>
+        <div className="prescription-image-actions">
+          <button type="button" onClick={() => void openCamera()}>
+            <Camera size={14} /> Chụp ảnh
+          </button>
+          <button type="button" onClick={() => uploadInputRef.current?.click()}>
+            <ImagePlus size={14} /> Tải ảnh lên
+          </button>
+          <input
+            ref={uploadInputRef}
+            className="prescription-file-input"
+            type="file"
+            accept="image/*"
+            onChange={handlePrescriptionImageChange}
+            aria-label="Tải ảnh đơn thuốc lên"
+          />
+        </div>
+        {prescriptionImageError && <p className="prescription-error" role="alert">{prescriptionImageError}</p>}
+        {prescriptionImage && (
+          <div className="prescription-image-preview" role="status">
+            <img src={prescriptionImage.previewUrl} alt="Xem trước ảnh đơn thuốc" />
+            <div>
+              <strong>{prescriptionImage.file.name}</strong>
+              <span>Đã chọn ảnh · vui lòng kiểm tra danh sách thuốc</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPrescriptionImage(null)
+                setPrescriptionImageError('')
+              }}
+              aria-label="Xóa ảnh đơn thuốc"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+        {prescriptionStatus === 'loading' ? (
+          <p className="prescription-empty">Đang tải đơn thuốc của tài khoản...</p>
+        ) : prescriptionStatus === 'error' ? (
+          <div className="prescription-load-error">
+            <p role="alert">{prescriptionLoadError}</p>
+            <button type="button" onClick={() => setPrescriptionLoadAttempt((attempt) => attempt + 1)}>
+              Thử tải lại
+            </button>
+          </div>
+        ) : isEditingPrescription ? (
+          <form className="prescription-editor" onSubmit={savePrescription}>
+            {draftPrescription.map((medicine, index) => (
+              <div className="prescription-edit-row" key={medicine.id}>
+                <label className="prescription-edit-name">
+                  <span>Tên thuốc</span>
+                  <input
+                    value={medicine.name}
+                    disabled={isSavingPrescription}
+                    onChange={(event) => setDraftPrescription((current) => current.map((item) =>
+                      item.id === medicine.id ? { ...item, name: event.target.value } : item,
+                    ))}
+                    placeholder="Nhập tên thuốc"
+                    aria-label={`Tên thuốc ${index + 1}`}
+                  />
+                </label>
+                <label className="prescription-edit-quantity">
+                  <span>Số lượng</span>
+                  <input
+                    value={medicine.quantity}
+                    disabled={isSavingPrescription}
+                    onChange={(event) => setDraftPrescription((current) => current.map((item) =>
+                      item.id === medicine.id ? { ...item, quantity: event.target.value } : item,
+                    ))}
+                    placeholder="Ví dụ: 10 viên"
+                    aria-label={`Số lượng thuốc ${index + 1}`}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="prescription-remove"
+                  disabled={isSavingPrescription}
+                  onClick={() => setDraftPrescription((current) => current.filter((item) => item.id !== medicine.id))}
+                  aria-label={`Xóa ${medicine.name || `thuốc ${index + 1}`}`}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+            {draftPrescription.length === 0 && <p className="prescription-empty">Đơn thuốc chưa có thuốc.</p>}
+            {prescriptionError && <p className="prescription-error" role="alert">{prescriptionError}</p>}
+            <button
+              type="button"
+              className="prescription-add"
+              disabled={isSavingPrescription}
+              onClick={() => setDraftPrescription((current) => [...current, createPrescriptionMedicine()])}
+            >
+              <Plus size={13} /> Thêm thuốc
+            </button>
+            <div className="prescription-edit-actions">
+              <button type="button" className="prescription-cancel" disabled={isSavingPrescription} onClick={cancelEditingPrescription}>Hủy</button>
+              <button type="submit" className="prescription-save" disabled={isSavingPrescription}>
+                {isSavingPrescription ? 'Đang lưu...' : 'Lưu thay đổi'}
+              </button>
+            </div>
+            <p className="prescription-editor-note">Kiểm tra lại tên và số lượng trước khi lưu.</p>
+          </form>
+        ) : (
+          <>
+            {prescription.map((medicine) => (
+              <div className="prescription-row" key={medicine.id}>
+                <span>{medicine.name} {medicine.requiresPrescription && <em>Kê đơn</em>}</span>
+                <span>{medicine.quantity}</span>
+              </div>
+            ))}
+            {prescription.length === 0 ? (
+              <p className="prescription-empty">
+                Chưa có đơn thuốc. Chụp ảnh, tải ảnh lên hoặc nhấn + để thêm thuốc.
+                {prescriptionStatus === 'guest' && ' Đăng nhập để lưu đơn theo tài khoản.'}
+              </p>
+            ) : (
+              <p>Kiểm tra lại tên và số lượng, chỉ chia sẻ toa có thể bị đọc sai.</p>
+            )}
+          </>
+        )}
+      </div>
+      {isCameraOpen && (
+        <div className="camera-backdrop">
+          <section className="camera-dialog" role="dialog" aria-modal="true" aria-labelledby="camera-dialog-title">
+            <header>
+              <h2 id="camera-dialog-title">Chụp ảnh đơn thuốc</h2>
+              <button type="button" onClick={closeCamera} aria-label="Đóng camera">
+                <X size={17} />
+              </button>
+            </header>
+            <div className="camera-preview">
+              {cameraStream ? (
+                <video ref={videoRef} autoPlay playsInline muted />
+              ) : cameraError ? (
+                <div className="camera-error">
+                  <Camera size={22} />
+                  <p>{cameraError}</p>
+                  {cameraSupported && <button type="button" onClick={() => void openCamera()}>Thử lại</button>}
+                </div>
+              ) : (
+                <p className="camera-loading">Đang kết nối camera...</p>
+              )}
+            </div>
+            <div className="camera-actions">
+              <button type="button" className="prescription-cancel" onClick={closeCamera}>Hủy</button>
+              <button
+                type="button"
+                className="prescription-save"
+                disabled={!cameraStream}
+                onClick={capturePrescriptionPhoto}
+              >
+                <Camera size={14} /> Chụp ảnh
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       <div className="filter-row">{['Gần nhất', 'Giá thấp', 'Đang mở'].map((item) => <button key={item} className={filter === item ? 'filter-chip active' : 'filter-chip'} onClick={() => setFilter(item)}>{item}</button>)}</div>
-      <div className="result-count">{filteredPharmacies.length} nhà thuốc có thuốc trong đơn</div>
-      <div className="pharmacy-list">{filteredPharmacies.map((pharmacy, index) => <article className={`pharmacy-card ${index === 0 ? 'selected' : ''}`} key={pharmacy.name}><div className="pharmacy-title"><div><h2>{pharmacy.name}</h2><p>{pharmacy.address}</p></div><span className="distance">{pharmacy.distance}</span></div><p className="open-hours">{pharmacy.hours}</p><div className="pharmacy-bottom"><span className={pharmacy.color === 'amber' ? 'stock-warning' : 'stock-ok'}><Check size={13} /> {pharmacy.stock}</span><span className="price">~ {pharmacy.price}</span></div><p className="updated">Tồn kho cập nhật 5 phút trước</p><div className="card-actions"><button className="primary-action" onClick={() => setReserved(pharmacy.name)}>{reserved === pharmacy.name ? <><Check size={14} /> Đã gửi yêu cầu</> : 'Đặt giữ thuốc'}</button><button className="secondary-action" aria-label={`Chỉ đường đến ${pharmacy.name}`}><Navigation size={14} /> Chỉ đường</button><button className="save-action" aria-label={`Lưu ${pharmacy.name}`}><Bookmark size={15} /></button></div></article>)}</div>
+      <div className="result-count">
+        {prescriptionStatus === 'loading'
+          ? 'Đang tải đơn thuốc...'
+          : prescriptionStatus === 'error'
+            ? 'Không thể tải đơn thuốc'
+            : prescription.length
+              ? `${filteredPharmacies.length} nhà thuốc có thuốc trong đơn`
+              : 'Thêm thuốc vào đơn để tìm nhà thuốc phù hợp'}
+      </div>
+      <div className="pharmacy-list">{filteredPharmacies.map((pharmacy, index) => <article className={`pharmacy-card ${index === 0 ? 'selected' : ''}`} key={pharmacy.name}><div className="pharmacy-title"><div><h2>{pharmacy.name}</h2><p>{pharmacy.address}</p></div><span className="distance">{pharmacy.distance}</span></div><p className="open-hours">{pharmacy.hours}</p><div className="pharmacy-bottom"><span className={pharmacy.availableCount === prescription.length ? 'stock-ok' : 'stock-warning'}><Check size={13} /> {pharmacy.stock}</span><span className="price">~ {pharmacy.price}</span></div><p className="updated">Tồn kho cập nhật 5 phút trước</p><div className="card-actions"><button className="primary-action" onClick={() => setReserved(pharmacy.name)}>{reserved === pharmacy.name ? <><Check size={14} /> Đã gửi yêu cầu</> : 'Đặt giữ thuốc'}</button><button className="secondary-action" aria-label={`Chỉ đường đến ${pharmacy.name}`}><Navigation size={14} /> Chỉ đường</button><button className="save-action" aria-label={`Lưu ${pharmacy.name}`}><Bookmark size={15} /></button></div></article>)}</div>
     </div>
   </>
 }
