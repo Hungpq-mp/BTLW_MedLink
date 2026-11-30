@@ -91,6 +91,11 @@ interface VietmapRouteResponse {
   points: string;
 }
 
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export const api = {
   health: () => request<{ ok: boolean; database: boolean }>('/health'),
 
@@ -166,6 +171,11 @@ export const api = {
       });
       return request<VietmapRouteResponse>(`/maps/route?${params}`);
     },
+  },
+
+  chatbot: {
+    ask: (messages: ChatMessage[]) =>
+      request<{ answer: string }>('/chatbot', { method: 'POST', body: { messages } }),
   },
 
   admin: {

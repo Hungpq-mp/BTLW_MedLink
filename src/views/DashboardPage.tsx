@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { Field, Logo } from '@/components/CommonUI';
+import HealthChatbot from '@/components/HealthChatbot';
 import { formatDateVi, MedTable, navItems, ProfilePanel } from '@/components/DashboardParts';
 import EmergencyMap, { formatDistance } from '@/components/EmergencyMap';
 import type {
@@ -1197,6 +1198,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
       )}
 
       {toast && <div className="toast"><CheckCircle2 size={17} />{toast}</div>}
+      <HealthChatbot audience="staff" />
     </div>
   );
 }
