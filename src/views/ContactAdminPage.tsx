@@ -1,0 +1,113 @@
+'use client';
+
+import React, { useState, type FormEvent } from 'react';
+import {
+  AlertCircle, ArrowRight, BadgeCheck, Building2, CheckCircle2, ChevronLeft, Mail, Phone, ShieldCheck, Users
+} from 'lucide-react';
+import { api, getErrorMessage } from '@/lib/api';
+import { Field, Logo } from '@/components/CommonUI';
+
+interface ContactAdminPageProps {
+  back: () => void;
+}
+
+interface StaffApplicationForm {
+  name: string;
+  role: string;
+  unit: string;
+  license: string;
+  email: string;
+  phone: string;
+  message: string;
+}
+
+type StaffApplicationField = keyof StaffApplicationForm;
+
+export default function ContactAdminPage({ back }: ContactAdminPageProps) {
+  const [sent, setSent] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [resultMsg, setResultMsg] = useState('');
+  const [data, setData] = useState({ name: '', role: 'Bác sĩ', unit: '', license: '', email: '', phone: '', message: '' });
+  const upd = (key: StaffApplicationField, value: string) =>
+    setData(previous => ({ ...previous, [key]: value }));
+
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await api.auth.staffApplication({
+        name: data.name,
+        roleTitle: data.role,
+        unit: data.unit,
+        license: data.license,
+        email: data.email,
+        phone: data.phone,
+        message: data.message
+      });
+      setResultMsg(res.message || 'Đã ghi nhận yêu cầu. Quản trị viên sẽ duyệt tài khoản chuyên môn.');
+      setSent(true);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="contact-page">
+      <header className="simple-nav">
+        <Logo />
+        <button className="text-link" onClick={back}><ChevronLeft size={15} /> Quay lại đăng nhập</button>
+      </header>
+      <div className="contact-wrap">
+        <div className="contact-intro">
+          <div className="eyebrow">DÀNH CHO ĐƠN VỊ CHUYÊN MÔN</div>
+          <h1>Kết nối cùng<br /><em>mạng lưới An Mạch.</em></h1>
+          <p>Tài khoản bác sĩ, dược sĩ và bệnh viện cần được xác minh. Hãy để lại thông tin, đội ngũ quản trị sẽ xét duyệt và gửi liên kết kích hoạt qua email.</p>
+          <div className="contact-benefits">
+            <span><ShieldCheck /> Xác minh chuyên môn</span>
+            <span><Building2 /> Kết nối đơn vị y tế</span>
+            <span><Users /> Hỗ trợ thiết lập tài khoản</span>
+          </div>
+        </div>
+        <div className="contact-card">
+          <div className="card-heading">
+            <div className="auth-icon"><Mail /></div>
+            <div>
+              <h2>Gửi yêu cầu cấp tài khoản</h2>
+              <p>Thông tin có dấu * là bắt buộc.</p>
+            </div>
+          </div>
+          {error && <div className="notice notice-error"><AlertCircle size={16} /><span>{error}</span></div>}
+          {sent ? (
+            <div className="success-state">
+              <CheckCircle2 size={38} />
+              <h3>Đã ghi nhận yêu cầu!</h3>
+              <p>{resultMsg} Sau khi quản trị viên duyệt, hệ thống sẽ gửi liên kết đặt mật khẩu vào email {data.email}.</p>
+              <button className="btn btn-outline" onClick={back}>Quay lại đăng nhập</button>
+            </div>
+          ) : (
+            <form onSubmit={submit}>
+              <Field label="Họ và tên" value={data.name} onChange={v => upd('name', v)} required placeholder="Họ tên của bạn" hint="Tên người đại diện liên hệ." />
+              <div className="form-two">
+                <Field label="Vai trò chuyên môn" as="select" options={['Bác sĩ', 'Dược sĩ', 'Bệnh viện / Cơ sở y tế']} value={data.role} onChange={v => upd('role', v)} required hint="Chọn nhóm tài khoản bạn muốn đăng ký." />
+                <Field label="Mã chứng chỉ hành nghề" value={data.license} onChange={v => upd('license', v)} placeholder="Ví dụ: HN-DS-02481" hint="Không bắt buộc, giúp duyệt nhanh hơn." icon={BadgeCheck} />
+              </div>
+              <Field label="Đơn vị công tác" value={data.unit} onChange={v => upd('unit', v)} required placeholder="Tên bệnh viện / nhà thuốc / cơ sở y tế" hint="Ghi rõ tên đơn vị công tác." />
+              <div className="form-two">
+                <Field label="Email" type="email" value={data.email} onChange={v => upd('email', v)} required placeholder="email@donvi.vn" icon={Mail} />
+                <Field label="Số điện thoại" value={data.phone} onChange={v => upd('phone', v)} required placeholder="09xx xxx xxx" icon={Phone} />
+              </div>
+              <Field label="Nội dung liên hệ" as="textarea" value={data.message} onChange={v => upd('message', v)} placeholder="Thông tin bổ sung hoặc khung giờ thuận tiện..." hint="Bạn có thể bổ sung phạm vi phụ trách hoặc nhu cầu sử dụng." />
+              <button className="btn btn-primary auth-submit" type="submit" disabled={loading}>
+                {loading ? 'Đang gửi yêu cầu...' : 'Gửi yêu cầu'} <ArrowRight size={16} />
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
