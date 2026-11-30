@@ -15,8 +15,15 @@ import { authClient } from "@/lib/auth-client";
 import styles from "./auth-form.module.css";
 
 type AuthMode = "sign-in" | "sign-up";
+type AuthAudience = "pharmacy" | "community";
 
-export function AuthForm({ mode }: { mode: AuthMode }) {
+export function AuthForm({
+  mode,
+  audience = "pharmacy",
+}: {
+  mode: AuthMode;
+  audience?: AuthAudience;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -25,6 +32,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSignUp = mode === "sign-up";
+  const isCommunity = audience === "community";
+  const signInPath = isCommunity ? "/tai-khoan/dang-nhap" : "/quan-ly/dang-nhap";
+  const signUpPath = isCommunity ? "/tai-khoan/dang-ky" : "/quan-ly/dang-ky";
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -45,7 +55,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         return;
       }
 
-      router.replace("/quan-ly");
+      router.replace(isCommunity ? "/" : "/quan-ly");
       router.refresh();
     } catch {
       setError("Chưa thể kết nối đến MedLink. Vui lòng thử lại sau.");
@@ -66,10 +76,18 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           </Link>
 
           <div className={styles.brandCopy}>
-            <span className={styles.kicker}>CỔNG ĐỐI TÁC Y TẾ</span>
-            <h1>Kết nối chăm sóc sức khỏe, bắt đầu từ nhà thuốc.</h1>
+            <span className={styles.kicker}>
+              {isCommunity ? "CỘNG ĐỒNG MEDLINK" : "CỔNG ĐỐI TÁC Y TẾ"}
+            </span>
+            <h1>
+              {isCommunity
+                ? "Kết nối chăm sóc sức khỏe cùng MedLink."
+                : "Kết nối chăm sóc sức khỏe, bắt đầu từ nhà thuốc."}
+            </h1>
             <p>
-              Quản lý tồn kho, theo dõi lô thuốc và phối hợp cùng mạng lưới MedLink trong một không gian thống nhất.
+              {isCommunity
+                ? "Tạo tài khoản để lưu thông tin và kết nối với cộng đồng MedLink."
+                : "Quản lý tồn kho, theo dõi lô thuốc và phối hợp cùng mạng lưới MedLink trong một không gian thống nhất."}
             </p>
           </div>
 
@@ -99,14 +117,24 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
             <span className={styles.formIcon}>
               {isSignUp ? <Activity size={20} /> : <LockKeyhole size={20} />}
             </span>
-            <p className={styles.eyebrow}>KHÔNG GIAN NHÀ THUỐC</p>
+            <p className={styles.eyebrow}>
+              {isCommunity ? "TÀI KHOẢN CỘNG ĐỒNG" : "KHÔNG GIAN NHÀ THUỐC"}
+            </p>
             <h2 id="auth-title">
-              {isSignUp ? "Tạo tài khoản nhà thuốc" : "Đăng nhập"}
+              {isSignUp
+                ? isCommunity
+                  ? "Tạo tài khoản MedLink"
+                  : "Tạo tài khoản nhà thuốc"
+                : "Đăng nhập"}
             </h2>
             <p className={styles.subtitle}>
               {isSignUp
-                ? "Tạo tài khoản để bắt đầu kết nối với mạng lưới MedLink."
-                : "Đăng nhập để tiếp tục quản lý hoạt động nhà thuốc của bạn."}
+                ? isCommunity
+                  ? "Tạo tài khoản để bắt đầu sử dụng các tính năng dành cho thành viên."
+                  : "Tạo tài khoản để bắt đầu kết nối với mạng lưới MedLink."
+                : isCommunity
+                  ? "Đăng nhập để tiếp tục kết nối với cộng đồng MedLink."
+                  : "Đăng nhập để tiếp tục quản lý hoạt động nhà thuốc của bạn."}
             </p>
 
             <form className={styles.form} onSubmit={handleSubmit}>
@@ -138,7 +166,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                   inputMode="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder="ten@nhathuoc.vn"
+                  placeholder={isCommunity ? "ten@email.com" : "ten@nhathuoc.vn"}
                   maxLength={254}
                   required
                 />
@@ -193,8 +221,12 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
             <p className={styles.switchMode}>
               {isSignUp ? "Đã có tài khoản? " : "Chưa có tài khoản? "}
-              <Link href={isSignUp ? "/quan-ly/dang-nhap" : "/quan-ly/dang-ky"}>
-                {isSignUp ? "Đăng nhập" : "Tạo tài khoản nhà thuốc"}
+              <Link href={isSignUp ? signInPath : signUpPath}>
+                {isSignUp
+                  ? "Đăng nhập"
+                  : isCommunity
+                    ? "Tạo tài khoản MedLink"
+                    : "Tạo tài khoản nhà thuốc"}
               </Link>
             </p>
 

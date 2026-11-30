@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { authClient } from '@/lib/auth-client'
 import {
   Activity, ArrowDownUp, ArrowLeft, ArrowRight, Bookmark, Check, ChevronDown,
   CircleHelp, Clock3, Cross, FilePlus2, Filter, HeartPulse, Map, MapPin,
@@ -186,10 +188,36 @@ function EmergencyPanel({ onClose }: { onClose: () => void }) {
 }
 
 function UserAccountMenu() {
+  const router = useRouter()
+  const { data: session, isPending } = authClient.useSession()
+  const user = session?.user
   const [menuOpen, setMenuOpen] = useState(false)
   const [accountPanel, setAccountPanel] = useState<"profile" | "settings" | "logout" | null>(null)
   const [reservationUpdates, setReservationUpdates] = useState(true)
   const [approximateLocationSharing, setApproximateLocationSharing] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+  const [isSigningOut, setIsSigningOut] = useState(false)
+
+  const handleSignOut = async () => {
+    setLogoutError(null)
+    setIsSigningOut(true)
+
+    try {
+      const result = await authClient.signOut()
+      if (result.error) {
+        setLogoutError("Chưa thể đăng xuất. Vui lòng thử lại.")
+        return
+      }
+
+      setAccountPanel(null)
+      setMenuOpen(false)
+      router.refresh()
+    } catch {
+      setLogoutError("Chưa thể kết nối đến MedLink. Vui lòng thử lại.")
+    } finally {
+      setIsSigningOut(false)
+    }
+  }
 
   return (
     <div
@@ -203,59 +231,77 @@ function UserAccountMenu() {
     >
       <button
         className="user-avatar"
-        aria-label="Tài khoản Nguyễn Minh Anh"
+        aria-label={user ? `Tài khoản ${user.name}` : "Tài khoản khách"}
         aria-expanded={menuOpen}
         aria-haspopup="true"
         aria-controls="user-account-menu"
         onClick={() => setMenuOpen((open) => !open)}
       >
-        <UserRound size={17} />
+        {user ? user.name.trim().slice(0, 2).toLocaleUpperCase() : <UserRound size={17} />}
       </button>
       {menuOpen && (
         <div className="user-account-menu" id="user-account-menu">
           <div className="user-account-menu-heading">
-            <span className="user-account-initials">MA</span>
+            <span className="user-account-initials">
+              {user ? user.name.trim().slice(0, 2).toLocaleUpperCase() : <UserRound size={17} />}
+            </span>
             <span>
-              <strong>Nguyễn Minh Anh</strong>
-              <small>Thành viên MedLink</small>
-              <small>minhanh@medlink.vn</small>
+              <strong>{isPending ? "Đang kiểm tra…" : user?.name ?? "Khách"}</strong>
+              <small>{user ? "Thành viên MedLink" : "Bạn đang xem với tư cách khách"}</small>
+              {user && <small>{user.email}</small>}
             </span>
           </div>
           <div className="user-account-divider" />
-          <Link href="/quan-ly" className="user-account-item">
-            <Store size={16} />
-            <span>Trang nhà thuốc</span>
-          </Link>
-          <button
-            className="user-account-item"
-            onClick={() => {
-              setMenuOpen(false)
-              setAccountPanel("profile")
-            }}
-          >
-            <UserRound size={16} />
-            <span>Thông tin tài khoản</span>
-          </button>
-          <button
-            className="user-account-item"
-            onClick={() => {
-              setMenuOpen(false)
-              setAccountPanel("settings")
-            }}
-          >
-            <Settings size={16} />
-            <span>Cài đặt</span>
-          </button>
-          <button
-            className="user-account-item user-account-logout"
-            onClick={() => {
-              setMenuOpen(false)
-              setAccountPanel("logout")
-            }}
-          >
-            <LogOut size={16} />
-            <span>Đăng xuất</span>
-          </button>
+          {user ? (
+            <>
+              <Link href="/quan-ly" className="user-account-item">
+                <Store size={16} />
+                <span>Trang nhà thuốc</span>
+              </Link>
+              <button
+                className="user-account-item"
+                onClick={() => {
+                  setMenuOpen(false)
+                  setAccountPanel("profile")
+                }}
+              >
+                <UserRound size={16} />
+                <span>Thông tin tài khoản</span>
+              </button>
+              <button
+                className="user-account-item"
+                onClick={() => {
+                  setMenuOpen(false)
+                  setAccountPanel("settings")
+                }}
+              >
+                <Settings size={16} />
+                <span>Cài đặt</span>
+              </button>
+              <button
+                className="user-account-item user-account-logout"
+                onClick={() => {
+                  setLogoutError(null)
+                  setMenuOpen(false)
+                  setAccountPanel("logout")
+                }}
+              >
+                <LogOut size={16} />
+                <span>Đăng xuất</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <Link href="/tai-khoan/dang-nhap" className="user-account-item">
+                <UserRound size={16} />
+                <span>Đăng nhập</span>
+              </Link>
+              <Link href="/tai-khoan/dang-ky" className="user-account-item">
+                <Store size={16} />
+                <span>Tạo tài khoản MedLink</span>
+              </Link>
+            </>
+          )}
         </div>
       )}
       {accountPanel && (
@@ -292,10 +338,10 @@ function UserAccountMenu() {
             </header>
             {accountPanel === "profile" ? (
               <div className="user-account-details">
-                <div><span>Họ và tên</span><strong>Nguyễn Minh Anh</strong></div>
-                <div><span>Email</span><strong>minhanh@medlink.vn</strong></div>
+                <div><span>Họ và tên</span><strong>{user?.name}</strong></div>
+                <div><span>Email</span><strong>{user?.email}</strong></div>
                 <div><span>Loại tài khoản</span><strong>Thành viên cộng đồng</strong></div>
-                <div><span>Trạng thái</span><strong>Đang dùng bản trải nghiệm</strong></div>
+                <div><span>Trạng thái</span><strong>Đã đăng nhập</strong></div>
               </div>
             ) : accountPanel === "settings" ? (
               <form
@@ -336,8 +382,15 @@ function UserAccountMenu() {
               </form>
             ) : (
               <div className="user-account-logout-info">
-                <p>Phiên trải nghiệm chưa kết nối đăng nhập, nên chưa có phiên tài khoản để đăng xuất.</p>
-                <button className="user-account-save" onClick={() => setAccountPanel(null)}>Đã hiểu</button>
+                <p>Bạn có chắc muốn đăng xuất khỏi tài khoản MedLink?</p>
+                {logoutError && <p role="alert">{logoutError}</p>}
+                <button
+                  className="user-account-save"
+                  disabled={isSigningOut}
+                  onClick={handleSignOut}
+                >
+                  {isSigningOut ? "Đang đăng xuất…" : "Đăng xuất"}
+                </button>
               </div>
             )}
           </section>

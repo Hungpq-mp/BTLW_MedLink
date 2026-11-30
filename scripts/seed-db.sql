@@ -1,0 +1,175 @@
+BEGIN;
+
+INSERT INTO core.region (id, code, name, level, emergency_numbers, config)
+VALUES (
+  '10000000-0000-4000-8000-000000000001',
+  'HANOI-HOANKIEM',
+  'Hoàn Kiếm',
+  'district',
+  '{"police":"113","fire":"114","ambulance":"115"}',
+  '{"province":"Hà Nội","phone_prefix":"+84"}'
+)
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name,
+  emergency_numbers = EXCLUDED.emergency_numbers,
+  config = EXCLUDED.config;
+
+INSERT INTO core.app_user (id, phone_e164, phone_verified_at, display_name, email, status)
+VALUES
+  ('20000000-0000-4000-8000-000000000001', '+84901234567', now(), 'Dược sĩ Mai Linh', 'mai.linh@medlink.vn', 'active'),
+  ('20000000-0000-4000-8000-000000000002', '+84907654321', now(), 'Dược sĩ An Nguyễn', 'an.nguyen@medlink.vn', 'active')
+ON CONFLICT (phone_e164) DO UPDATE SET
+  display_name = EXCLUDED.display_name,
+  email = EXCLUDED.email,
+  phone_verified_at = EXCLUDED.phone_verified_at;
+
+INSERT INTO core.organization (
+  id, name, type, tax_code, address_text, region_id, phone, status, verified_at, verified_by
+)
+VALUES (
+  '30000000-0000-4000-8000-000000000001',
+  'Hệ thống Nhà thuốc Minh Châu',
+  'pharmacy_owner',
+  '0101234567',
+  '45 Tràng Tiền, Hoàn Kiếm, Hà Nội',
+  '10000000-0000-4000-8000-000000000001',
+  '02438251234',
+  'active',
+  now(),
+  '20000000-0000-4000-8000-000000000001'
+)
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  address_text = EXCLUDED.address_text,
+  status = EXCLUDED.status,
+  verified_at = EXCLUDED.verified_at;
+
+INSERT INTO core.org_member (id, org_id, user_id, role, license_no, active)
+VALUES
+  ('31000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'owner', 'DS-HN-00123', true),
+  ('31000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', 'pharmacist', 'DS-HN-00456', true)
+ON CONFLICT (org_id, user_id, role) DO UPDATE SET
+  license_no = EXCLUDED.license_no,
+  active = EXCLUDED.active;
+
+INSERT INTO pharmacy.pharmacy (
+  id, org_id, name, license_no, gpp_certified, responsible_person_name,
+  responsible_license_no, address_text, region_id, location, opening_hours,
+  phone, status, verified_at, verified_by, drug_db_code
+)
+VALUES
+  ('40000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'Nhà thuốc Minh Châu', 'GPP-HN-001', true, 'Mai Linh', 'DS-HN-00123', '45 Tràng Tiền, Hoàn Kiếm', '10000000-0000-4000-8000-000000000001', ST_SetSRID(ST_MakePoint(105.8542, 21.0278), 4326), '{"mon_sun":"07:00-22:00"}', '02438251234', 'active', now(), '20000000-0000-4000-8000-000000000001', 'NT-HN-001'),
+  ('40000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000001', 'Nhà thuốc An Khang', 'GPP-HN-002', true, 'An Nguyễn', 'DS-HN-00456', '18 Hàng Bông, Hoàn Kiếm', '10000000-0000-4000-8000-000000000001', ST_SetSRID(ST_MakePoint(105.8457, 21.0310), 4326), '{"mon_sun":"00:00-24:00"}', '02439301234', 'active', now(), '20000000-0000-4000-8000-000000000002', 'NT-HN-002'),
+  ('40000000-0000-4000-8000-000000000003', '30000000-0000-4000-8000-000000000001', 'Nhà thuốc Phúc Lâm', 'GPP-HN-003', true, 'Mai Linh', 'DS-HN-00123', '102 Phùng Hưng, Hoàn Kiếm', '10000000-0000-4000-8000-000000000001', ST_SetSRID(ST_MakePoint(105.8428, 21.0295), 4326), '{"mon_sun":"07:30-21:00"}', '02438651234', 'active', now(), '20000000-0000-4000-8000-000000000001', 'NT-HN-003'),
+  ('40000000-0000-4000-8000-000000000004', '30000000-0000-4000-8000-000000000001', 'Nhà thuốc Hồng Lan', 'GPP-HN-004', true, 'An Nguyễn', 'DS-HN-00456', '27 Lý Thường Kiệt, Hoàn Kiếm', '10000000-0000-4000-8000-000000000001', ST_SetSRID(ST_MakePoint(105.8501, 21.0238), 4326), '{"mon_sun":"07:00-23:00"}', '02438271234', 'active', now(), '20000000-0000-4000-8000-000000000002', 'NT-HN-004')
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  address_text = EXCLUDED.address_text,
+  location = EXCLUDED.location,
+  opening_hours = EXCLUDED.opening_hours,
+  status = EXCLUDED.status;
+
+INSERT INTO pharmacy.manufacturer (id, name, country)
+VALUES
+  ('50000000-0000-4000-8000-000000000001', 'Dược Hậu Giang', 'Việt Nam'),
+  ('50000000-0000-4000-8000-000000000002', 'Pymepharco', 'Việt Nam'),
+  ('50000000-0000-4000-8000-000000000003', 'Imexpharm', 'Việt Nam')
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, country = EXCLUDED.country;
+
+INSERT INTO pharmacy.drug (
+  id, registration_no, name, strength, dosage_form, manufacturer_id,
+  rx_class, base_unit, allow_loose_sale, storage_condition, status
+)
+VALUES
+  ('60000000-0000-4000-8000-000000000001', 'VN-2-08-21-01', 'Paracetamol 500 mg', '500 mg', 'Viên nén', '50000000-0000-4000-8000-000000000001', 'otc', 'vien', true, 'Kho thường, dưới 30°C, tránh ánh sáng', 'active'),
+  ('60000000-0000-4000-8000-000000000002', 'VN-2-08-21-02', 'Amoxicillin 500 mg', '500 mg', 'Viên nang', '50000000-0000-4000-8000-000000000002', 'rx', 'vien', false, 'Khô ráo, tránh ánh sáng', 'active'),
+  ('60000000-0000-4000-8000-000000000003', 'VN-2-08-21-03', 'Natri clorid 0,9%', '0,9%', 'Dung dịch truyền', '50000000-0000-4000-8000-000000000003', 'otc', 'chai', false, 'Tránh ánh sáng trực tiếp', 'active'),
+  ('60000000-0000-4000-8000-000000000004', 'VN-2-08-21-04', 'Omeprazol 20 mg', '20 mg', 'Viên nang', '50000000-0000-4000-8000-000000000001', 'otc', 'vien', true, 'Dưới 30°C, nơi khô', 'active'),
+  ('60000000-0000-4000-8000-000000000005', 'VN-2-08-21-05', 'Metformin 500 mg', '500 mg', 'Viên nén', '50000000-0000-4000-8000-000000000002', 'rx', 'vien', false, 'Dưới 30°C, tránh ẩm', 'active'),
+  ('60000000-0000-4000-8000-000000000006', 'VN-2-08-21-06', 'Salbutamol 100 mcg', '100 mcg', 'Bình xịt', '50000000-0000-4000-8000-000000000003', 'rx', 'binh', false, 'Tránh nhiệt và ánh sáng', 'active')
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  strength = EXCLUDED.strength,
+  dosage_form = EXCLUDED.dosage_form,
+  status = EXCLUDED.status;
+
+INSERT INTO pharmacy.product (
+  id, pharmacy_id, drug_id, sku, name, category, base_unit, allow_loose_sale, min_stock_base, active
+)
+VALUES
+  ('70000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000001', 'TH-001', 'Paracetamol 500 mg', 'drug', 'vien', true, 1000, true),
+  ('70000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000002', 'TH-002', 'Amoxicillin 500 mg', 'drug', 'vien', false, 600, true),
+  ('70000000-0000-4000-8000-000000000003', '40000000-0000-4000-8000-000000000003', '60000000-0000-4000-8000-000000000003', 'TH-003', 'Natri clorid 0,9%', 'drug', 'chai', false, 100, true),
+  ('70000000-0000-4000-8000-000000000004', '40000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000004', 'TH-004', 'Omeprazol 20 mg', 'drug', 'vien', true, 400, true),
+  ('70000000-0000-4000-8000-000000000005', '40000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000005', 'TH-005', 'Metformin 500 mg', 'drug', 'vien', false, 500, true),
+  ('70000000-0000-4000-8000-000000000006', '40000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000006', 'TH-006', 'Salbutamol 100 mcg', 'drug', 'binh', false, 30, true)
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  category = EXCLUDED.category,
+  min_stock_base = EXCLUDED.min_stock_base,
+  active = EXCLUDED.active;
+
+INSERT INTO pharmacy.product_unit (id, product_id, code, name, to_base_qty, is_base, sellable, purchasable, sort_order)
+VALUES
+  ('71000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 'vien', 'Viên', 1, true, true, true, 0),
+  ('71000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000001', 'vi', 'Vỉ', 10, false, true, true, 1),
+  ('71000000-0000-4000-8000-000000000003', '70000000-0000-4000-8000-000000000001', 'hop', 'Hộp', 100, false, true, true, 2),
+  ('71000000-0000-4000-8000-000000000004', '70000000-0000-4000-8000-000000000002', 'vien', 'Viên', 1, true, true, true, 0),
+  ('71000000-0000-4000-8000-000000000005', '70000000-0000-4000-8000-000000000003', 'chai', 'Chai', 1, true, true, true, 0),
+  ('71000000-0000-4000-8000-000000000006', '70000000-0000-4000-8000-000000000004', 'vien', 'Viên', 1, true, true, true, 0),
+  ('71000000-0000-4000-8000-000000000007', '70000000-0000-4000-8000-000000000005', 'vien', 'Viên', 1, true, true, true, 0),
+  ('71000000-0000-4000-8000-000000000008', '70000000-0000-4000-8000-000000000006', 'binh', 'Bình', 1, true, true, true, 0)
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  to_base_qty = EXCLUDED.to_base_qty,
+  sellable = EXCLUDED.sellable;
+
+INSERT INTO pharmacy.batch (
+  id, product_id, batch_no, manufacture_date, expiry_date
+)
+VALUES
+  ('80000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 'P26A', '2026-01-15', '2026-12-15'),
+  ('80000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000001', 'P26B', '2026-04-30', '2027-04-30'),
+  ('80000000-0000-4000-8000-000000000003', '70000000-0000-4000-8000-000000000001', 'P26C', '2026-08-31', '2027-08-31'),
+  ('80000000-0000-4000-8000-000000000004', '70000000-0000-4000-8000-000000000002', 'AM26A', '2026-01-09', '2027-01-09'),
+  ('80000000-0000-4000-8000-000000000005', '70000000-0000-4000-8000-000000000002', 'AM26B', '2026-06-20', '2027-06-20'),
+  ('80000000-0000-4000-8000-000000000006', '70000000-0000-4000-8000-000000000003', 'NC26A', '2025-12-10', '2026-12-10'),
+  ('80000000-0000-4000-8000-000000000007', '70000000-0000-4000-8000-000000000004', 'OM26A', '2026-03-15', '2027-03-15'),
+  ('80000000-0000-4000-8000-000000000008', '70000000-0000-4000-8000-000000000004', 'OM26B', '2026-06-30', '2027-06-30'),
+  ('80000000-0000-4000-8000-000000000009', '70000000-0000-4000-8000-000000000005', 'MT26A', '2026-08-31', '2027-08-31'),
+  ('80000000-0000-4000-8000-00000000000a', '70000000-0000-4000-8000-000000000006', 'SB26A', '2026-09-30', '2027-09-30')
+ON CONFLICT (id) DO UPDATE SET
+  batch_no = EXCLUDED.batch_no,
+  expiry_date = EXCLUDED.expiry_date;
+
+INSERT INTO pharmacy.stock (pharmacy_id, product_id, batch_id, qty_base, location_code)
+VALUES
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000001', 600, 'Kệ A-01'),
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002', 800, 'Kệ A-02'),
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000003', 1000, 'Kệ A-03'),
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', '80000000-0000-4000-8000-000000000004', 600, 'Kệ B-01'),
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', '80000000-0000-4000-8000-000000000005', 600, 'Kệ B-02'),
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000003', '80000000-0000-4000-8000-000000000006', 180, 'Kệ C-01'),
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000004', '80000000-0000-4000-8000-000000000007', 300, 'Kệ D-01'),
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000004', '80000000-0000-4000-8000-000000000008', 500, 'Kệ D-02'),
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000005', '80000000-0000-4000-8000-000000000009', 300, 'Kệ E-01'),
+  ('40000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000006', '80000000-0000-4000-8000-00000000000a', 24, 'Tủ F-01')
+ON CONFLICT (batch_id) DO UPDATE SET
+  qty_base = EXCLUDED.qty_base,
+  location_code = EXCLUDED.location_code,
+  pharmacy_id = EXCLUDED.pharmacy_id,
+  product_id = EXCLUDED.product_id;
+
+INSERT INTO pharmacy.price (product_id, unit_id, price_vnd, valid_from)
+VALUES
+  ('70000000-0000-4000-8000-000000000001', '71000000-0000-4000-8000-000000000001', 300, '2026-01-01 00:00:00+07'),
+  ('70000000-0000-4000-8000-000000000001', '71000000-0000-4000-8000-000000000002', 3000, '2026-01-01 00:00:00+07'),
+  ('70000000-0000-4000-8000-000000000001', '71000000-0000-4000-8000-000000000003', 30000, '2026-01-01 00:00:00+07'),
+  ('70000000-0000-4000-8000-000000000002', '71000000-0000-4000-8000-000000000004', 1500, '2026-01-01 00:00:00+07'),
+  ('70000000-0000-4000-8000-000000000003', '71000000-0000-4000-8000-000000000005', 18000, '2026-01-01 00:00:00+07'),
+  ('70000000-0000-4000-8000-000000000004', '71000000-0000-4000-8000-000000000006', 1200, '2026-01-01 00:00:00+07'),
+  ('70000000-0000-4000-8000-000000000005', '71000000-0000-4000-8000-000000000007', 800, '2026-01-01 00:00:00+07'),
+  ('70000000-0000-4000-8000-000000000006', '71000000-0000-4000-8000-000000000008', 220000, '2026-01-01 00:00:00+07')
+ON CONFLICT (unit_id, valid_from) DO UPDATE SET price_vnd = EXCLUDED.price_vnd;
+
+COMMIT;

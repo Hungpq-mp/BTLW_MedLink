@@ -311,6 +311,20 @@ const navItems = [
   { id: "transfers", label: "Điều chuyển", icon: ArrowDownUp },
 ] as const;
 
+const systemRoleLabels: Record<string, string> = {
+  super_admin: "Quản trị hệ thống tối cao",
+  ops_admin: "Quản trị vận hành & đối tác",
+  medical_reviewer: "Hội đồng chuyên môn y tế",
+  content_moderator: "Kiểm duyệt nội dung & chia sẻ",
+};
+
+function getSystemRoleLabel(roles: string[]) {
+  return (
+    roles.map((role) => systemRoleLabels[role] ?? role).join(", ") ||
+    "Thành viên MedLink"
+  );
+}
+
 type PageId = (typeof navItems)[number]["id"];
 type DialogKind = "stock-in" | "transfer" | null;
 
@@ -1618,7 +1632,7 @@ function TransferDialog({
 export default function PharmacySystem({
   user,
 }: {
-  user: { name: string; email: string };
+  user: { name: string; email: string; systemRoles: string[] };
 }) {
   const router = useRouter();
   const [activePage, setActivePage] = useState<PageId>("overview");
@@ -1882,7 +1896,7 @@ export default function PharmacySystem({
               <span className={styles.operatorAvatar}>{user.name.trim().slice(0, 2).toLocaleUpperCase()}</span>
               <span>
                 <strong>{user.name}</strong>
-                <small>Tài khoản MedLink</small>
+                <small>{getSystemRoleLabel(user.systemRoles)}</small>
               </span>
               <ChevronDown size={15} />
             </button>
@@ -1892,7 +1906,7 @@ export default function PharmacySystem({
                   <span className={styles.operatorAvatar}>{user.name.trim().slice(0, 2).toLocaleUpperCase()}</span>
                   <span>
                     <strong>{user.name}</strong>
-                    <small>Tài khoản MedLink</small>
+                    <small>{getSystemRoleLabel(user.systemRoles)}</small>
                     <small>{user.email}</small>
                   </span>
                 </div>
@@ -2069,7 +2083,7 @@ export default function PharmacySystem({
                 </div>
                 <div className={styles.accountDetailRow}>
                   <span>Vai trò</span>
-                  <strong>Thành viên MedLink</strong>
+                  <strong>{getSystemRoleLabel(user.systemRoles)}</strong>
                 </div>
                 <div className={styles.accountDetailRow}>
                   <span>Email</span>
