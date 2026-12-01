@@ -49,10 +49,41 @@
 .prescription-head span { display:flex;align-items:center;gap:6px; }
 .prescription-head svg { color:#0c8a6d; }
 .prescription-head button,.section-heading button { color:#08745c;background:none;border:0;font-size:10px;font-weight:700;display:flex;align-items:center;gap:4px; }
+.prescription-head .prescription-add-button { width:33px;height:33px;justify-content:center;border:1px solid #e3efea;border-radius:10px;background:#eff8f4; }
+.prescription-file-input { display:none; }
+.prescription-image-actions { display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:11px 0 9px; }
+.prescription-image-actions button { min-height:40px;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #e5eae8;border-radius:9px;background:#fff;color:#40534e;font-size:10px;font-weight:600; }
+.prescription-image-actions button:hover { border-color:#c9ddd5;background:#fbfdfc; }
+.prescription-image-actions svg { color:#687a75; }
+.prescription-image-selected { overflow-wrap:anywhere; }
+.prescription-camera-backdrop { position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:16px;background:#10231f80; }
+.prescription-camera-dialog { width:min(440px,100%);padding:16px;border:1px solid #e6ece9;border-radius:14px;background:#fff;box-shadow:0 18px 60px #10231f40; }
+.prescription-camera-heading { display:flex;align-items:center;justify-content:space-between;margin-bottom:12px; }
+.prescription-camera-heading h2 { margin:0;color:#1d4038;font-size:14px; }
+.prescription-camera-heading button { width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:8px;background:#f4f7f6;color:#62736e; }
+.prescription-camera-video,.prescription-camera-placeholder { display:block;width:100%;aspect-ratio:4/3;max-height:65vh;border-radius:10px;background:#18231f;object-fit:contain; }
+.prescription-camera-placeholder { display:grid;place-items:center;color:#fff; }
+.prescription-camera-error { margin:10px 0 0;color:#bd4d48;font-size:11px;line-height:1.45; }
+.prescription-camera-actions { display:flex;justify-content:flex-end;gap:8px;margin-top:12px; }
+.prescription-camera-actions button { min-height:36px; }
+.prescription-camera-actions .primary-action { flex:0 0 auto; }
 .prescription-row { display:flex;justify-content:space-between;align-items:center;font-size:10px;padding-top:7px;color:#283a37; }
 .prescription-row > span:last-child { color:#8293a4; }
 .prescription-row em { font-style:normal;color:#c77b21;background:#fff4e4;border-radius:4px;padding:2px 4px;font-size:8px; }
 .prescription-card > p { color:#96a5b3;font-size:9px;line-height:1.4;margin:9px 0 0; }
+.prescription-editor { padding-top:9px; }
+.prescription-edit-row { padding:8px 0;border-bottom:1px solid #f0f2f2; }
+.prescription-edit-row label { display:flex;flex-direction:column;gap:4px;color:#71817d;font-size:9px; }
+.prescription-edit-row input:not([type="checkbox"]) { width:100%;min-width:0;height:31px;padding:0 8px;border:1px solid #e3eae7;border-radius:7px;outline:none;color:#263a35;font-size:10px; }
+.prescription-edit-row input:focus { border-color:#80b7a7;box-shadow:0 0 0 2px #0d725c10; }
+.prescription-edit-quantity { display:grid;grid-template-columns:1fr 1fr 28px;gap:7px;margin-top:7px; }
+.remove-prescription { align-self:end;height:31px;border:1px solid #e5ebea;border-radius:7px;background:#fff;color:#8b9994;display:grid;place-items:center; }
+.prescription-required { flex-direction:row!important;align-items:center;margin-top:7px; }
+.prescription-required input { accent-color:#08745c; }
+.prescription-editor-actions { display:flex;gap:7px;margin-top:9px; }
+.prescription-editor-actions .primary-action { flex:0 0 auto;min-height:31px; }
+.prescription-editor-actions .secondary-action { min-height:31px; }
+.prescription-editor-actions button:disabled { opacity:.55;cursor:not-allowed; }
 .filter-row { display:flex;gap:6px;margin:11px 0 13px; }
 .filter-chip { border:1px solid #edf1ef;border-radius:14px;background:#fff;padding:5px 10px;font-size:10px;color:#61736e; }
 .filter-chip.active { background:#142b26;color:white;border-color:#142b26;font-weight:700; }
@@ -66,11 +97,18 @@
 .pharmacy-title p { margin:4px 0 0;font-size:10px;color:#71827f; }
 .distance { color:#8293a4;font-size:10px;white-space:nowrap; }
 .open-hours { color:#08745c;font-size:10px;margin:7px 0 4px; }
+.open-hours.closed { color:#a66a42; }
 .pharmacy-bottom { display:flex;justify-content:space-between;align-items:center;font-size:10px; }
 .stock-ok { color:#08745c;display:flex;align-items:center;gap:4px;font-weight:700; }
 .stock-warning { color:#c4781e;display:flex;align-items:center;gap:4px;font-weight:700; }
 .price { color:#65746f; }
 .updated { color:#9ca9a5;font-size:9px;margin:5px 0 8px; }
+.location-message { margin:-5px 0 8px;color:#879590;font-size:9px; }
+.pharmacy-coverage { display:flex;align-items:center;gap:5px;margin:7px 0;color:#08745c;font-size:10px;font-weight:700; }
+.pharmacy-stock-list,.matched-medicine-list { display:flex;flex-direction:column;gap:5px;margin:7px 0;color:#71817d;font-size:9px; }
+.matched-medicine-list span { display:flex;align-items:center;gap:4px; }
+.matched-medicine-list .match-available { color:#08745c; }
+.matched-medicine-list .match-unavailable { color:#b57234; }
 .card-actions,.share-actions { display:flex;gap:7px;align-items:center; }
 .primary-action { min-height:33px;border:0;border-radius:8px;background:#0d725c;color:white;font-weight:700;font-size:10px;padding:0 13px;display:flex;align-items:center;justify-content:center;gap:6px;flex:1;transition:.16s; }
 .primary-action:hover { background:#075e4c; }
@@ -157,10 +195,13 @@
 .location-card-heading h2 { margin:0 0 3px; color:#182d28; font-size:16px; }
 .location-status { color:#36554b; font-size:13px; font-weight:700; }
 .location-status.unavailable { color:#8b2d2e; }
+.location-address { display:block; margin:12px 0 4px; color:#152c27; font-size:16px; line-height:1.45; }
 .location-coordinates { display:block; margin:12px 0 4px; color:#152c27; font-size:23px; letter-spacing:.2px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .location-address-note { margin:4px 0 0; color:#394f49; font-size:13px; line-height:1.5; }
 .manual-location { display:flex; flex-direction:column; gap:8px; margin-top:12px; color:#233d36; font-size:13px; font-weight:700; }
 .manual-location input { min-height:46px; padding:10px 12px; border:1px solid #abbdb5; border-radius:8px; color:#172d27; font-size:16px; }
+.location-retry { min-height:40px; margin-top:12px; padding:8px 12px; border:1px solid #08745c; border-radius:8px; background:#fff; color:#08745c; font-size:14px; font-weight:700; cursor:pointer; }
+.location-retry:disabled { opacity:.6; cursor:wait; }
 .contacts-status { display:flex; align-items:center; gap:10px; margin-top:14px; padding:12px; border:1px solid #e3e9e6; border-radius:11px; color:#08745c; }
 .contacts-status>span:nth-child(2) { display:flex; flex:1; flex-direction:column; gap:3px; color:#182d28; }
 .contacts-status b { font-size:14px; }

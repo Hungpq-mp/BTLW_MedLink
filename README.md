@@ -1,4 +1,4 @@
-# An Mạch — Next.js + TypeScript
+# MedLink — Next.js + TypeScript
 
 Bản chuyển đổi của **BTL-LT_Web** (Express + Vite/React) sang **một ứng dụng Next.js 16 (App Router) + TypeScript**.
 Backend Express được thay bằng Route Handlers (`src/app/api/**`), nên chỉ còn **một** server và **một** origin — không cần CORS, không cần chạy hai terminal.
@@ -11,8 +11,12 @@ cp .env.example .env.local     # rồi điền DATABASE_URL, JWT_SECRET, ...
 pnpm dev                       # http://localhost:3000
 ```
 
-- Cần PostgreSQL có extension **PostGIS**. Lần gọi API đầu tiên sẽ tự tạo schema và seed dữ liệu demo
-  (mật khẩu `AnMach2026!` cho `admin`, `minhanh.ds`, `tranbinh`).
+- Cần PostgreSQL có extension **PostGIS**. Lần gọi API đầu tiên sẽ tự tạo schema và seed dữ liệu demo cho
+  khu vực, nhà thuốc, danh mục thuốc, lô/tồn kho và cơ sở y tế. Seed chỉ tạo tài khoản quản trị nếu đã
+  cấu hình đủ biến `BOOTSTRAP_ADMIN_*`.
+- Để khởi tạo quản trị viên đầu tiên, đặt `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_USERNAME` và
+  `BOOTSTRAP_ADMIN_PASSWORD` trong `.env.local`, rồi khởi động lại ứng dụng để seed tạo tài khoản.
+  Seed chỉ tạo tài khoản nếu chưa có; đổi biến môi trường sau đó không đặt lại mật khẩu đang dùng.
 - Build production: `pnpm build && pnpm start`. Kiểm tra kiểu: `pnpm typecheck`.
 
 ## Biến môi trường
@@ -21,6 +25,8 @@ pnpm dev                       # http://localhost:3000
 |---|---|---|
 | `DATABASE_URL` | server | Chuỗi kết nối PostgreSQL/PostGIS |
 | `JWT_SECRET` | server | **Bắt buộc ở production** (dev có giá trị mặc định) |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` | server | Cần khai báo cùng nhau để tạo super admin đầu tiên; mật khẩu tối thiểu 8 ký tự |
+| `BOOTSTRAP_ADMIN_NAME` | server | Tên hiển thị (mặc định `System Administrator`) |
 | `APP_URL` | server | Gốc URL dùng trong email đặt lại mật khẩu (mặc định `http://localhost:3000`) |
 | `COOKIE_SECURE` | server | `true` khi chạy HTTPS |
 | `EMERGENCY_PHONE`, `VIETMAP_API_KEY` | server | Số cấp cứu; key gọi Vietmap Route API |

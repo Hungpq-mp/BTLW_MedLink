@@ -35,9 +35,9 @@ export default function ForgotPasswordPage() {
         <div className="auth-aside-copy">
           <div className="eyebrow">KHÔI PHỤC TÀI KHOẢN</div>
           <h1>Lấy lại quyền<br /><em>truy cập an toàn.</em></h1>
-          <p>Nhập địa chỉ email đã đăng ký với An Mạch để nhận liên kết đặt lại mật khẩu có hiệu lực trong 30 phút.</p>
+          <p>Nhập địa chỉ email đã đăng ký với MedLink để nhận liên kết đặt lại mật khẩu có hiệu lực trong 30 phút.</p>
         </div>
-        <div className="aside-foot">An Mạch · Bảo mật tài khoản</div>
+        <div className="aside-foot">MedLink · Bảo mật tài khoản</div>
       </div>
 
       <main className="auth-main">

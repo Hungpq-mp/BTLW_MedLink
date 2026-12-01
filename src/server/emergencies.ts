@@ -1,19 +1,33 @@
 import 'server-only';
 import { locationSelect } from './db';
 
-/** SQL chọn ca cấp cứu; $1, $2 = lng, lat khi có điểm tham chiếu để tính khoảng cách. */
+/** SQL selecting SOS cases in the UI shape; $1, $2 are lng, lat when requested. */
 export function emergencySelect(hasReference: boolean): string {
   const distance = hasReference
-    ? `, ST_Distance(e.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) AS distance_m`
+    ? `, ST_Distance(e.initial_location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) AS distance_m`
     : ', NULL::float AS distance_m';
   return `
-    SELECT e.id, e.patient_id, e.patient_name, e.patient_phone, e.note, e.status,
-           e.assignee_id, e.called_doctor, e.called_ambulance, e.hospital_id,
-           e.created_at, e.updated_at,
-           h.name AS hospital_name,
-           ${locationSelect('e.location')}
+    SELECT e.id,
+           e.patient_user_id AS patient_id,
+           COALESCE(e.patient_name, patient.display_name) AS patient_name,
+           COALESCE(e.patient_phone, patient.phone_e164) AS patient_phone,
+           e.note,
+           CASE
+             WHEN e.status IN ('created','calling','sent') THEN 'open'
+             WHEN e.status IN ('acknowledged','en_route','arrived') THEN 'pending'
+             ELSE 'completed'
+           END AS status,
+           e.assignee_id,
+           e.called_doctor,
+           e.called_ambulance,
+           e.hospital_id,
+           facility.name AS hospital_name,
+           e.created_at,
+           e.updated_at,
+           ${locationSelect('e.initial_location')}
            ${distance}
-    FROM emergencies e
-    LEFT JOIN hospitals h ON h.id = e.hospital_id
+    FROM emergency.sos_case e
+    LEFT JOIN core.app_user patient ON patient.id = e.patient_user_id
+    LEFT JOIN emergency.facility ON facility.id = e.hospital_id
   `;
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { authed } from '@/server/auth';
-import { query } from '@/server/db';
+import { authed, USER_SELECT } from '@/server/auth';
+import { query, withTransaction } from '@/server/db';
 import { HttpError, readBody } from '@/server/http';
 import { issueReset } from '@/server/passwordReset';
 
@@ -9,20 +9,39 @@ export const PATCH = authed<{ id: string }>(['admin'], async (req, { user, param
   if (!['active', 'suspended', 'pending'].includes(status)) {
     throw new HttpError(400, 'Trạng thái tài khoản không hợp lệ.');
   }
-  if (Number(params.id) === user.id && status !== 'active') {
+  if (params.id === user.id && status !== 'active') {
     throw new HttpError(400, 'Không thể khóa tài khoản quản trị đang dùng.');
   }
-  const before = await query<{ status: string }>('SELECT id, role, status, name, email, username FROM users WHERE id = $1', [params.id]);
+  const before = await query<{ status: string; role: string; id: string; name: string; email: string | null }>(
+    `${USER_SELECT} WHERE u.id = $1 AND u.deleted_at IS NULL`,
+    [params.id],
+  );
   if (!before.rows[0]) throw new HttpError(404, 'Không tìm thấy tài khoản.');
 
-  const saved = await query<{ id: number; name: string; email: string | null }>(
-    `UPDATE users SET status = $1 WHERE id = $2
-     RETURNING id, role, status, username, name, phone, email, hospital, license, bio`,
-    [status, params.id],
-  );
-  const updated = saved.rows[0];
+  const updated = await withTransaction(async (client) => {
+    await client.query('UPDATE core.app_user SET status = $1 WHERE id = $2', [status, params.id]);
+    if (status === 'active') {
+      await client.query(
+        'UPDATE core.org_member SET active = true WHERE user_id = $1',
+        [params.id],
+      );
+      await client.query(
+        `UPDATE core.organization o
+         SET status = 'active', verified_at = COALESCE(o.verified_at, now())
+         FROM core.org_member m
+         WHERE m.org_id = o.id AND m.user_id = $1 AND o.status = 'pending'`,
+        [params.id],
+      );
+    }
+    const saved = await client.query<{ id: string; name: string; email: string | null }>(
+      `${USER_SELECT} WHERE u.id = $1`,
+      [params.id],
+    );
+    return saved.rows[0];
+  });
   if (before.rows[0].status === 'pending' && status === 'active' && updated.email) {
     await issueReset({ id: updated.id, name: updated.name, email: updated.email });
   }
-  return NextResponse.json(updated);
+  const refreshed = await query(`${USER_SELECT} WHERE u.id = $1`, [params.id]);
+  return NextResponse.json(refreshed.rows[0]);
 });

@@ -86,7 +86,7 @@ export function MedTable({ meds, onSelect, actionLabel = 'Chi tiết', showFacil
   );
 }
 
-type EditableProfileField = 'name' | 'age' | 'address' | 'hospital' | 'phone' | 'email' | 'license' | 'bio';
+type EditableProfileField = 'name' | 'age' | 'address' | 'bloodType' | 'hospital' | 'phone' | 'email' | 'license' | 'bio';
 
 interface ProfilePanelProps {
   profile: User;
@@ -116,6 +116,7 @@ export function ProfilePanel({ profile, setProfile, notify }: ProfilePanelProps)
         hospital: form.hospital,
         phone: form.phone,
         email: form.email,
+        bloodType: form.bloodType,
         license: form.license,
         bio: form.bio
       });
@@ -149,6 +150,14 @@ export function ProfilePanel({ profile, setProfile, notify }: ProfilePanelProps)
           <Field label="Họ và tên" value={form.name || ''} onChange={v => upd('name', v)} required hint="Họ tên đầy đủ." />
           <Field label="Tuổi" value={form.age || ''} onChange={v => upd('age', v)} hint="Tuổi hiện tại." />
           <Field label="Địa chỉ" value={form.address || ''} onChange={v => upd('address', v)} hint="Địa chỉ liên hệ." />
+          <Field
+            label="Nhóm máu"
+            as="select"
+            value={form.bloodType || ''}
+            onChange={v => upd('bloodType', v)}
+            options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Chưa biết']}
+            hint="Thông tin hỗ trợ khẩn cấp."
+          />
           <Field label="Bệnh viện / Đơn vị công tác" value={form.hospital || ''} onChange={v => upd('hospital', v)} hint="Tên đơn vị đang làm việc." />
           <Field label="Số điện thoại" value={form.phone || ''} onChange={v => upd('phone', v)} hint="Số điện thoại liên hệ." />
           <Field label="Email" type="email" value={form.email || ''} onChange={v => upd('email', v)} hint="Email công việc." />

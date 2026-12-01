@@ -1,42 +1,99 @@
 import { NextResponse } from 'next/server';
 import { authed } from '@/server/auth';
-import { query } from '@/server/db';
+import { query, withTransaction } from '@/server/db';
 import { emergencySelect } from '@/server/emergencies';
 import { HttpError, readBody } from '@/server/http';
 
-export const PATCH = authed<{ id: string }>(['staff', 'admin'], async (req, { user, params }) => {
-  const current = await query('SELECT * FROM emergencies WHERE id = $1', [params.id]);
-  const row = current.rows[0];
-  if (!row) throw new HttpError(404, 'Không tìm thấy ca cấp cứu.');
+type Params = { id: string };
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const SOS_STATUS: Record<string, string> = {
+  open: 'sent',
+  pending: 'acknowledged',
+  completed: 'closed',
+};
+
+export const PATCH = authed<Params>(['staff', 'admin'], async (req, { user, params }) => {
   const body = await readBody(req);
-  const calledDoctor = body.calledDoctor === undefined ? row.called_doctor : Boolean(body.calledDoctor);
-  const calledAmbulance = body.calledAmbulance === undefined ? row.called_ambulance : Boolean(body.calledAmbulance);
-  const status = body.status || row.status;
-  const hospitalId = body.hospitalId === undefined ? row.hospital_id : body.hospitalId;
+  await withTransaction(async (client) => {
+    const current = await client.query<{
+      status: string;
+      called_doctor: boolean;
+      called_ambulance: boolean;
+      hospital_id: string | null;
+    }>(
+      `SELECT status, called_doctor, called_ambulance, hospital_id
+       FROM emergency.sos_case WHERE id = $1 FOR UPDATE`,
+      [params.id],
+    );
+    const row = current.rows[0];
+    if (!row) throw new HttpError(404, 'Không tìm thấy ca cấp cứu.');
+    const previousStatus = Object.entries(SOS_STATUS).find(([, value]) => value === row.status)?.[0] ?? 'open';
+    const calledDoctor = body.calledDoctor === undefined ? row.called_doctor : body.calledDoctor;
+    const calledAmbulance = body.calledAmbulance === undefined ? row.called_ambulance : body.calledAmbulance;
+    const status = body.status === undefined ? previousStatus : body.status;
+    const hospitalId = body.hospitalId === undefined ? row.hospital_id : body.hospitalId || null;
 
-  if (!['open', 'pending', 'completed'].includes(status)) {
-    throw new HttpError(400, 'Trạng thái không hợp lệ.');
-  }
-  if (status === 'pending' && (!calledDoctor || !calledAmbulance)) {
-    throw new HttpError(400, 'Hãy gọi bác sĩ và xe cứu thương trước khi chuyển sang đang xử lý.');
-  }
-  if (status === 'completed') {
-    if (row.status === 'open' && status !== row.status) {
+    if (typeof calledDoctor !== 'boolean' || typeof calledAmbulance !== 'boolean') {
+      throw new HttpError(400, 'Trạng thái cuộc gọi không hợp lệ.');
+    }
+    if (typeof status !== 'string' || !Object.prototype.hasOwnProperty.call(SOS_STATUS, status)) {
+      throw new HttpError(400, 'Trạng thái không hợp lệ.');
+    }
+    if (status === 'pending' && (!calledDoctor || !calledAmbulance)) {
+      throw new HttpError(400, 'Hãy gọi bác sĩ và xe cứu thương trước khi chuyển sang đang xử lý.');
+    }
+    if (status === 'completed' && previousStatus === 'open') {
       throw new HttpError(400, 'Ca cấp cứu cần ở trạng thái đang xử lý trước khi hoàn thành.');
     }
-    if (!hospitalId) throw new HttpError(400, 'Chọn bệnh viện đã tiếp nhận bệnh nhân.');
-    const hospitalCheck = await query('SELECT id FROM hospitals WHERE id = $1', [hospitalId]);
-    if (!hospitalCheck.rows[0]) throw new HttpError(404, 'Không tìm thấy bệnh viện đã chọn.');
-  }
+    if (hospitalId !== null && (typeof hospitalId !== 'string' || !UUID_PATTERN.test(hospitalId))) {
+      throw new HttpError(400, 'Mã bệnh viện không hợp lệ.');
+    }
+    if (status === 'completed' && !hospitalId) {
+      throw new HttpError(400, 'Chọn bệnh viện đã tiếp nhận bệnh nhân.');
+    }
+    if (hospitalId) {
+      const hospital = await client.query(
+        'SELECT id FROM emergency.facility WHERE id = $1 AND active',
+        [hospitalId],
+      );
+      if (!hospital.rows[0]) throw new HttpError(404, 'Không tìm thấy bệnh viện đã chọn.');
+    }
 
-  await query(
-    `UPDATE emergencies
-     SET called_doctor = $1, called_ambulance = $2, status = $3, hospital_id = $4,
-         assignee_id = COALESCE(assignee_id, $5), updated_at = now()
-     WHERE id = $6`,
-    [calledDoctor, calledAmbulance, status, hospitalId || null, user.id, params.id],
-  );
+    await client.query(
+      `UPDATE emergency.sos_case
+       SET called_doctor = $1,
+           called_ambulance = $2,
+           status = $3,
+           hospital_id = $4,
+           assignee_id = COALESCE(assignee_id, $5),
+           updated_at = now()
+       WHERE id = $6`,
+      [calledDoctor, calledAmbulance, SOS_STATUS[status], hospitalId, user.id, params.id],
+    );
+
+    if (calledDoctor && !row.called_doctor) {
+      await client.query(
+        `INSERT INTO emergency.sos_event (case_id, event_type, actor_user_id)
+         VALUES ($1, 'doctor_called', $2)`,
+        [params.id, user.id],
+      );
+    }
+    if (calledAmbulance && !row.called_ambulance) {
+      await client.query(
+        `INSERT INTO emergency.sos_event (case_id, event_type, actor_user_id)
+         VALUES ($1, 'ambulance_called', $2)`,
+        [params.id, user.id],
+      );
+    }
+    if (status !== previousStatus) {
+      await client.query(
+        `INSERT INTO emergency.sos_event (case_id, event_type, actor_user_id, payload)
+         VALUES ($1, 'status_changed', $2, $3::jsonb)`,
+        [params.id, user.id, JSON.stringify({ from: previousStatus, to: status, hospitalId })],
+      );
+    }
+  });
   const full = await query(`${emergencySelect(false)} WHERE e.id = $1`, [params.id]);
   return NextResponse.json(full.rows[0]);
 });

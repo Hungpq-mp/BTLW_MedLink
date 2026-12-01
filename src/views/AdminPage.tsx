@@ -111,7 +111,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
     password: ''
   });
 
-  const [medDrafts, setMedDrafts] = useState<Record<number, MedicineDraft>>({});
+  const [medDrafts, setMedDrafts] = useState<Record<string, MedicineDraft>>({});
   const [hospitalModal, setHospitalModal] = useState(false);
   const [editingHospital, setEditingHospital] = useState<HospitalData | null>(null);
   const [hospitalForm, setHospitalForm] = useState<HospitalForm>({
@@ -140,7 +140,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
       setSummary(sum);
       setUsers(u);
       setMedicines(m);
-      const drafts: Record<number, MedicineDraft> = {};
+      const drafts: Record<string, MedicineDraft> = {};
       m.forEach(row => {
         drafts[row.id] = { quantity: String(row.quantity), status: row.status };
       });
@@ -161,7 +161,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
 
   const pendingStaffCount = users.filter(u => u.role === 'staff' && u.status === 'pending').length;
 
-  const handleUserStatus = async (id: number, status: UserStatus) => {
+  const handleUserStatus = async (id: string, status: UserStatus) => {
     try {
       await api.admin.updateUser(id, status);
       await loadAll();
@@ -184,7 +184,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
     }
   };
 
-  const handleSaveMedicine = async (id: number) => {
+  const handleSaveMedicine = async (id: string) => {
     const draft = medDrafts[id];
     if (!draft) return;
     try {
@@ -199,7 +199,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
     }
   };
 
-  const handleDeleteMedicine = async (id: number) => {
+  const handleDeleteMedicine = async (id: string) => {
     try {
       await api.admin.deleteMedicine(id);
       await loadAll();
@@ -209,7 +209,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
     }
   };
 
-  const handleRequestStatus = async (id: number, status: RequestStatus) => {
+  const handleRequestStatus = async (id: string, status: RequestStatus) => {
     try {
       await api.admin.updateRequest(id, status);
       await loadAll();
@@ -219,7 +219,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
     }
   };
 
-  const handleEmergencyChange = async (id: number, payload: ApiPayload) => {
+  const handleEmergencyChange = async (id: string, payload: ApiPayload) => {
     try {
       await api.admin.updateEmergency(id, payload);
       await loadAll();
@@ -269,7 +269,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
     }
   };
 
-  const handleDeleteHospital = async (id: number) => {
+  const handleDeleteHospital = async (id: string) => {
     try {
       await api.admin.deleteHospital(id);
       await loadAll();
@@ -318,7 +318,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
         <div className="side-brand"><Logo /><button className="side-close" onClick={() => setMobile(false)}><X /></button></div>
         <div className="side-unit">
           <span className="unit-avatar"><ShieldCheck size={17} /></span>
-          <span><b>Quản trị An Mạch</b><small>Bảng điều hành hệ thống</small></span>
+          <span><b>Quản trị MedLink</b><small>Bảng điều hành hệ thống</small></span>
         </div>
         <div className="side-label">QUẢN TRỊ HỆ THỐNG</div>
         <nav className="side-nav">
@@ -678,7 +678,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
                             <select
                               className="inline-select"
                               value={e.hospital_id || ''}
-                              onChange={ev => handleEmergencyChange(e.id, { hospitalId: ev.target.value ? Number(ev.target.value) : null })}
+                              onChange={ev => handleEmergencyChange(e.id, { hospitalId: ev.target.value || null })}
                             >
                               <option value="">Chưa chọn</option>
                               {hospitals.map(h => (

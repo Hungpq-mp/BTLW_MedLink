@@ -16,7 +16,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <div className={'app-splash ' + (booting ? 'is-active' : 'is-done')} aria-hidden={!booting}>
         <div className="splash-inner">
           <span className="splash-mark"><Activity size={24} /></span>
-          <b>an mạch</b>
+          <b>MedLink</b>
           <div className="splash-bar"><i /></div>
         </div>
       </div>

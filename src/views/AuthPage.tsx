@@ -23,8 +23,9 @@ interface RegisterForm {
   name: string;
   phone: string;
   email: string;
-  age: string;
+  birthYear: string;
   address: string;
+  bloodType: string;
   condition: string;
 }
 
@@ -33,7 +34,7 @@ type RegisterField = keyof RegisterForm;
 export default function AuthPage({ mode, setMode, onLogin, onContact, goHome }: AuthPageProps) {
   const [identity, setIdentity] = useState('');
   const [password, setPassword] = useState('');
-  const [form, setForm] = useState({ username: '', name: '', phone: '', email: '', age: '', address: '', condition: '' });
+  const [form, setForm] = useState({ username: '', name: '', phone: '', email: '', birthYear: '', address: '', bloodType: '', condition: '' });
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -103,7 +104,7 @@ export default function AuthPage({ mode, setMode, onLogin, onContact, goHome }: 
             <div><b>∞</b><span>Giá trị sẻ chia</span></div>
           </div>
         </div>
-        <div className="aside-foot">An Mạch · Kết nối để sẻ chia</div>
+        <div className="aside-foot">MedLink · Kết nối để sẻ chia</div>
       </div>
 
       <main className="auth-main">
@@ -112,7 +113,7 @@ export default function AuthPage({ mode, setMode, onLogin, onContact, goHome }: 
             <section className="auth-panel register-panel" aria-hidden={mode !== 'register'}>
               <div className="auth-card">
                 <div className="auth-icon"><Activity /></div>
-                <div className="eyebrow">BẮT ĐẦU CÙNG AN MẠCH</div>
+                <div className="eyebrow">BẮT ĐẦU CÙNG MedLink</div>
                 <h2>Tạo tài khoản</h2>
                 <p className="auth-desc">Điền thông tin để tham gia mạng lưới kết nối và sẻ chia nguồn lực y tế.</p>
                 {error && mode === 'register' && <div className="notice notice-error"><AlertCircle size={16} /><span>{error}</span></div>}
@@ -126,9 +127,17 @@ export default function AuthPage({ mode, setMode, onLogin, onContact, goHome }: 
                     <Field label="Email" type="email" value={form.email} onChange={v => update('email', v)} required placeholder="email@example.com" hint="Email đang sử dụng." icon={Mail} />
                   </div>
                   <div className="form-two">
-                    <Field label="Tuổi" type="number" value={form.age} onChange={v => update('age', v)} placeholder="Ví dụ: 28" hint="Nhập tuổi hiện tại." />
+                    <Field label="Năm sinh" type="number" value={form.birthYear} onChange={v => update('birthYear', v)} placeholder="Ví dụ: 1998" hint="Nhập năm sinh của bạn." />
                     <Field label="Địa chỉ" value={form.address} onChange={v => update('address', v)} placeholder="Quận/Huyện, Tỉnh/Thành phố" hint="Địa chỉ nơi bạn sinh sống hoặc làm việc." />
                   </div>
+                  <Field
+                    label="Nhóm máu"
+                    as="select"
+                    value={form.bloodType}
+                    onChange={v => update('bloodType', v)}
+                    options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Chưa biết']}
+                    hint="Thông tin hỗ trợ khẩn cấp nếu có."
+                  />
                   <Field label="Bệnh lý (nếu có)" as="textarea" value={form.condition} onChange={v => update('condition', v)} placeholder="Chia sẻ thông tin bệnh lý nếu bạn muốn..." hint="Không bắt buộc. Thông tin chỉ phục vụ hỗ trợ phù hợp." />
                   <Field label="Mật khẩu" type="password" value={password} onChange={setPassword} required placeholder="Tạo mật khẩu" hint="Sử dụng mật khẩu tối thiểu 8 ký tự." icon={LockKeyhole} />
                   <button className="btn btn-primary auth-submit" type="submit" disabled={loading}>

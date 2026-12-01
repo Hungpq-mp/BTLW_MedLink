@@ -106,7 +106,6 @@ export default function EmergencyMap({
           if (!cancelled) setMapError(event.error.message);
         };
         map.style.on('error', handleMapError);
-        map.addControl(new maps.NavigationControl(), 'top-right');
         map.on('load', () => {
           if (cancelled) return;
           map.style.off('error', handleMapError);

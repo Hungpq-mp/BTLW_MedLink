@@ -5,6 +5,7 @@ import type {
   EmergencyStatus,
   Hospital,
   Medicine,
+  PrescriptionMedicine,
   RequestStatus,
   ShareRequest,
   User,
@@ -121,17 +122,25 @@ export const api = {
       request<Medicine[]>(scope ? `/medicines?scope=${encodeURIComponent(scope)}` : '/medicines'),
     create: (payload: ApiPayload) =>
       request<Medicine>('/medicines', { method: 'POST', body: payload }),
-    update: (id: number, payload: ApiPayload) =>
+    update: (id: string, payload: ApiPayload) =>
       request<Medicine>(`/medicines/${id}`, { method: 'PATCH', body: payload }),
-    remove: (id: number) =>
+    remove: (id: string) =>
       request<{ ok: boolean }>(`/medicines/${id}`, { method: 'DELETE' }),
+  },
+
+  prescription: {
+    get: () => request<{ medicines: PrescriptionMedicine[] }>('/prescription'),
+    save: (medicines: PrescriptionMedicine[]) =>
+      request<{ medicines: PrescriptionMedicine[] }>('/prescription', { method: 'PUT', body: { medicines } }),
   },
 
   requests: {
     list: () => request<ShareRequest[]>('/requests'),
     create: (payload: ApiPayload) =>
       request<ShareRequest>('/requests', { method: 'POST', body: payload }),
-    update: (id: number, status: RequestStatus) =>
+    createGroup: (payload: { pharmacyId: string; items: Array<{ medicineId: string; quantity: number; unit: string }> }) =>
+      request<ShareRequest[]>('/requests', { method: 'POST', body: payload }),
+    update: (id: string, status: RequestStatus) =>
       request<ShareRequest>(`/requests/${id}`, { method: 'PATCH', body: { status } }),
   },
 
@@ -144,7 +153,7 @@ export const api = {
     },
     create: (payload: ApiPayload) =>
       request<Emergency>('/emergencies', { method: 'POST', body: payload }),
-    update: (id: number, payload: ApiPayload) =>
+    update: (id: string, payload: ApiPayload) =>
       request<Emergency>(`/emergencies/${id}`, { method: 'PATCH', body: payload }),
   },
 
@@ -171,6 +180,10 @@ export const api = {
       });
       return request<VietmapRouteResponse>(`/maps/route?${params}`);
     },
+    reverseGeocode: (location: { lat: number; lng: number }) => {
+      const params = new URLSearchParams({ lat: String(location.lat), lng: String(location.lng) });
+      return request<{ address: string | null }>(`/maps/reverse?${params}`);
+    },
   },
 
   chatbot: {
@@ -181,27 +194,27 @@ export const api = {
   admin: {
     summary: () => request<AdminSummary>('/admin/summary'),
     users: () => request<User[]>('/admin/users'),
-    updateUser: (id: number, status: UserStatus) =>
+    updateUser: (id: string, status: UserStatus) =>
       request<User>(`/admin/users/${id}`, { method: 'PATCH', body: { status } }),
     createStaff: (payload: ApiPayload) =>
       request<User>('/admin/staff', { method: 'POST', body: payload }),
     medicines: () => request<Medicine[]>('/admin/medicines'),
-    updateMedicine: (id: number, payload: ApiPayload) =>
+    updateMedicine: (id: string, payload: ApiPayload) =>
       request<Medicine>(`/admin/medicines/${id}`, { method: 'PATCH', body: payload }),
-    deleteMedicine: (id: number) =>
+    deleteMedicine: (id: string) =>
       request<{ ok: boolean }>(`/admin/medicines/${id}`, { method: 'DELETE' }),
     requests: () => request<ShareRequest[]>('/admin/requests'),
-    updateRequest: (id: number, status: RequestStatus) =>
+    updateRequest: (id: string, status: RequestStatus) =>
       request<ShareRequest>(`/admin/requests/${id}`, { method: 'PATCH', body: { status } }),
     emergencies: () => request<Emergency[]>('/admin/emergencies'),
-    updateEmergency: (id: number, payload: ApiPayload) =>
+    updateEmergency: (id: string, payload: ApiPayload) =>
       request<Emergency>(`/admin/emergencies/${id}`, { method: 'PATCH', body: payload }),
     hospitals: () => request<Hospital[]>('/admin/hospitals'),
     createHospital: (payload: ApiPayload) =>
       request<Hospital>('/admin/hospitals', { method: 'POST', body: payload }),
-    updateHospital: (id: number, payload: ApiPayload) =>
+    updateHospital: (id: string, payload: ApiPayload) =>
       request<Hospital>(`/admin/hospitals/${id}`, { method: 'PATCH', body: payload }),
-    deleteHospital: (id: number) =>
+    deleteHospital: (id: string) =>
       request<{ ok: boolean }>(`/admin/hospitals/${id}`, { method: 'DELETE' }),
   },
 };

@@ -21,7 +21,7 @@ export default function LandingPage({ goAuth }: LandingPageProps) {
         <div className="hero-copy">
           <div className="eyebrow"><span /> NỀN TẢNG KẾT NỐI Y TẾ CỘNG ĐỒNG</div>
           <h1>Nối nguồn thuốc.<br /><em>Nối nhịp sống.</em></h1>
-          <p>An Mạch kết nối bệnh viện, dược sĩ và cộng đồng để nguồn thuốc được chia sẻ đúng lúc, đúng nơi — minh bạch, an toàn và đầy nhân văn.</p>
+          <p>MedLink kết nối bệnh viện, dược sĩ và cộng đồng để nguồn thuốc được chia sẻ đúng lúc, đúng nơi — minh bạch, an toàn và đầy nhân văn.</p>
           <div className="hero-actions">
             <button className="btn btn-primary" onClick={goAuth}>Khám phá nền tảng <ArrowRight size={16} /></button>
             <a className="text-link" href="#giai-phap">Tìm hiểu thêm <ArrowDownRight size={16} /></a>
@@ -87,7 +87,7 @@ export default function LandingPage({ goAuth }: LandingPageProps) {
         <Reveal className="story-copy" delay={120}>
           <div className="eyebrow">KẾT NỐI ĐỂ LAN TỎA GIÁ TRỊ</div>
           <h2>Thuốc còn giá trị.<br /><em>Sự sẻ chia cũng vậy.</em></h2>
-          <p>Mỗi hộp thuốc phù hợp được trao đi là thêm một cơ hội chăm sóc sức khỏe. An Mạch giúp các đơn vị y tế chia sẻ nguồn lực một cách có trách nhiệm.</p>
+          <p>Mỗi hộp thuốc phù hợp được trao đi là thêm một cơ hội chăm sóc sức khỏe. MedLink giúp các đơn vị y tế chia sẻ nguồn lực một cách có trách nhiệm.</p>
           <ul className="check-list">
             <li><CheckCircle2 /> Thông tin thuốc rõ ràng, dễ kiểm chứng</li>
             <li><CheckCircle2 /> Kết nối đúng đơn vị, đúng nhu cầu</li>
@@ -122,7 +122,7 @@ export default function LandingPage({ goAuth }: LandingPageProps) {
           <div>
             <div className="eyebrow">KẾT NỐI KHI CẦN THIẾT</div>
             <h2>Khi khẩn cấp,<br />cần rõ bước tiếp theo.</h2>
-            <p>An Mạch hỗ trợ hiển thị nhu cầu và nguồn lực liên quan để các đơn vị y tế chủ động phối hợp.</p>
+            <p>MedLink hỗ trợ hiển thị nhu cầu và nguồn lực liên quan để các đơn vị y tế chủ động phối hợp.</p>
             <button className="btn btn-white" onClick={goAuth}>Tìm hiểu nền tảng <ArrowRight size={15} /></button>
           </div>
         </Reveal>
@@ -143,14 +143,14 @@ export default function LandingPage({ goAuth }: LandingPageProps) {
           <div>
             <div className="eyebrow">BẠN CÓ THỂ ĐANG BĂN KHOĂN</div>
             <h2>Có thể bạn<br /><em>đang băn khoăn.</em></h2>
-            <p>An Mạch được xây dựng để quy trình chia sẻ nguồn thuốc dễ hiểu và đáng tin cậy.</p>
+            <p>MedLink được xây dựng để quy trình chia sẻ nguồn thuốc dễ hiểu và đáng tin cậy.</p>
           </div>
         </Reveal>
         <Reveal className="faq-list" delay={100}>
           {[
-            'Ai có thể tham gia mạng lưới An Mạch?',
+            'Ai có thể tham gia mạng lưới MedLink?',
             'Tôi có thể đăng ký tài khoản như thế nào?',
-            'An Mạch có thay thế hoạt động chuyên môn y tế không?',
+            'MedLink có thay thế hoạt động chuyên môn y tế không?',
             'Thông tin thuốc và đơn vị được xác minh ra sao?'
           ].map((q, i) => (
             <div className={'faq-item ' + (faq === i ? 'open' : '')} key={q}>
@@ -159,7 +159,7 @@ export default function LandingPage({ goAuth }: LandingPageProps) {
                 <span className="faq-toggle-icon">{faq === i ? <X size={16} /> : <Plus size={16} />}</span>
               </button>
               <div className="faq-answer">
-                <p>An Mạch dành cho các đơn vị y tế, bác sĩ, dược sĩ và người dùng có nhu cầu kết nối. Tài khoản chuyên môn được đội ngũ quản trị xác minh trước khi cấp quyền sử dụng.</p>
+                <p>MedLink dành cho các đơn vị y tế, bác sĩ, dược sĩ và người dùng có nhu cầu kết nối. Tài khoản chuyên môn được đội ngũ quản trị xác minh trước khi cấp quyền sử dụng.</p>
               </div>
             </div>
           ))}
@@ -171,7 +171,7 @@ export default function LandingPage({ goAuth }: LandingPageProps) {
           <div className="closing-orb"></div>
           <div className="eyebrow">CÙNG NHAU KẾT NỐI</div>
           <h2>Một nguồn lực được sẻ chia.<br /><em>Một hành trình được tiếp nối.</em></h2>
-          <p>Tham gia cùng An Mạch để mỗi nguồn lực y tế đều đến gần hơn với người cần.</p>
+          <p>Tham gia cùng MedLink để mỗi nguồn lực y tế đều đến gần hơn với người cần.</p>
           <button className="btn btn-primary" onClick={goAuth}>Bắt đầu hành trình <ArrowRight size={16} /></button>
         </section>
       </Reveal>
@@ -181,7 +181,7 @@ export default function LandingPage({ goAuth }: LandingPageProps) {
         <div><b>Nền tảng</b><a href="#giai-phap">Giải pháp</a><a href="#quy-trinh">Quy trình</a></div>
         <div><b>Kết nối</b><a href="#ket-noi">Đối tác y tế</a><a href="#faq">Trợ giúp</a></div>
         <div><b>Thông tin</b><a href="#faq">Chính sách</a><a href="#faq">Điều khoản</a></div>
-        <small>© 2026 An Mạch. Kết nối để sẻ chia.</small>
+        <small>© 2026 MedLink. Kết nối để sẻ chia.</small>
       </footer>
     </div>
   );

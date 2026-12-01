@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { NextResponse } from 'next/server';
-import { publicUser, setAuthCookie, USER_COLUMNS } from '@/server/auth';
+import { publicUser, setAuthCookie, USER_SELECT } from '@/server/auth';
 import { query } from '@/server/db';
 import { handler, HttpError, readBody } from '@/server/http';
 import type { User } from '@/types';
@@ -12,10 +12,14 @@ export const POST = handler(async (req) => {
   if (!identity || !password) throw new HttpError(400, 'Cần thông tin đăng nhập và mật khẩu.');
 
   const found = await query<User & { password_hash: string }>(
-    `SELECT ${USER_COLUMNS}, password_hash
-     FROM users
-     WHERE lower(username) = lower($1) OR lower(email) = lower($1) OR phone = $1 OR lower(name) = lower($1)
-     ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END
+    `SELECT account.*, identity.password_hash
+     FROM (${USER_SELECT}) account
+     JOIN core.auth_identity identity ON identity.user_id = account.id
+     WHERE lower(account.username) = lower($1)
+        OR lower(account.email) = lower($1)
+        OR account.phone = $1
+        OR lower(account.name) = lower($1)
+     ORDER BY CASE WHEN account.status = 'active' THEN 0 ELSE 1 END
      LIMIT 1`,
     [identity],
   );

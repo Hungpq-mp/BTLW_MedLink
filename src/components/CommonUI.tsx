@@ -39,7 +39,7 @@ export function Logo({ light = false }: LogoProps) {
   return (
     <div className={'brand ' + (light ? 'brand-light' : '')}>
       <span className="brand-mark"><Activity size={17} /></span>
-      <span>an mạch</span>
+      <span>MedLink</span>
     </div>
   );
 }

@@ -47,9 +47,9 @@ export default function ResetPasswordPage({ token }: { token: string }) {
         <div className="auth-aside-copy">
           <div className="eyebrow">THIẾT LẬP MẬT KHẨU MỚI</div>
           <h1>Hoàn tất bảo mật<br /><em>tài khoản của bạn.</em></h1>
-          <p>Tạo mật khẩu mới có tối thiểu 8 ký tự để tiếp tục sử dụng mạng lưới điều phối An Mạch.</p>
+          <p>Tạo mật khẩu mới có tối thiểu 8 ký tự để tiếp tục sử dụng mạng lưới điều phối MedLink.</p>
         </div>
-        <div className="aside-foot">An Mạch · Bảo mật tài khoản</div>
+        <div className="aside-foot">MedLink · Bảo mật tài khoản</div>
       </div>
 
       <main className="auth-main">

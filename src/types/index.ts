@@ -6,7 +6,7 @@ export type EmergencyStatus = 'open' | 'pending' | 'completed';
 export type AuthMode = 'login' | 'register';
 
 export interface User {
-  id: number;
+  id: string;
   role: UserRole;
   status: UserStatus;
   username: string;
@@ -15,6 +15,7 @@ export interface User {
   email?: string | null;
   age?: string | number | null;
   address?: string | null;
+  bloodType?: string | null;
   condition?: string | null;
   hospital?: string | null;
   license?: string | null;
@@ -22,11 +23,17 @@ export interface User {
 }
 
 export interface Medicine {
-  id: number;
-  owner_id?: number;
+  id: string;
+  pharmacy_id?: string | null;
+  pharmacy_name?: string | null;
+  opening_hours?: Record<string, string> | null;
+  base_unit?: string | null;
+  owner_id?: string;
   name: string;
   form?: string | null;
   quantity: number;
+  unit_price_vnd?: number | null;
+  stock_updated_at?: string | null;
   expiry?: string | null;
   ingredient?: string | null;
   supplier?: string | null;
@@ -41,10 +48,18 @@ export interface Medicine {
   created_at?: string;
 }
 
+export interface PrescriptionMedicine {
+  name: string;
+  quantity: number;
+  unit: string;
+  prescriptionRequired: boolean;
+}
+
 export interface ShareRequest {
-  id: number;
-  requester_id?: number;
-  medicine_id?: number;
+  id: string;
+  source?: 'sharing' | 'pharmacy';
+  requester_id?: string;
+  medicine_id?: string;
   requester_name?: string;
   quantity: number;
   status: RequestStatus;
@@ -52,23 +67,23 @@ export interface ShareRequest {
   created_at?: string;
   medicine_name?: string;
   form?: string | null;
-  owner_id?: number;
+  owner_id?: string;
   owner_hospital?: string | null;
   medicine_quantity?: number;
   requester_hospital?: string | null;
 }
 
 export interface Emergency {
-  id: number;
-  patient_id?: number | null;
+  id: string;
+  patient_id?: string | null;
   patient_name?: string | null;
   patient_phone?: string | null;
   note?: string | null;
   status: EmergencyStatus;
-  assignee_id?: number | null;
+  assignee_id?: string | null;
   called_doctor: boolean;
   called_ambulance: boolean;
-  hospital_id?: number | null;
+  hospital_id?: string | null;
   hospital_name?: string | null;
   lat: number;
   lng: number;
@@ -78,7 +93,7 @@ export interface Emergency {
 }
 
 export interface Hospital {
-  id: number;
+  id: string;
   name: string;
   phone?: string | null;
   lat: number;

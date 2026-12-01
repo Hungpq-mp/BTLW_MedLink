@@ -8,7 +8,7 @@ import '@vietmap/vietmap-gl-js/dist/vietmap-gl.css';
 import '@/styles/styles.css';
 
 export const metadata: Metadata = {
-  title: 'An Mạch — Kết nối nguồn thuốc',
+  title: 'MedLink — Kết nối nguồn thuốc',
 };
 
 export const viewport: Viewport = {

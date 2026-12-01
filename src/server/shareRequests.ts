@@ -4,69 +4,217 @@ import { query, withTransaction } from './db';
 import { HttpError } from './http';
 
 export const REQUEST_SQL = `
-  SELECT r.id, r.requester_id, r.medicine_id, r.quantity, r.status, r.note, r.created_at,
-         m.name AS medicine_name, m.form, m.owner_id, m.quantity AS medicine_quantity, u.hospital AS owner_hospital,
-         ru.name AS requester_name, ru.hospital AS requester_hospital
-  FROM share_requests r
-  JOIN medicines m ON m.id = r.medicine_id
-  JOIN users u ON u.id = m.owner_id
-  JOIN users ru ON ru.id = r.requester_id
+  SELECT *
+  FROM (
+    SELECT
+      'sharing:' || r.id::text AS id,
+      'sharing'::text AS source,
+      r.requester_user_id AS requester_id,
+      l.id AS medicine_id,
+      r.quantity_base AS quantity,
+      r.status,
+      r.message AS note,
+      r.created_at,
+      concat_ws(' ', l.drug_name, l.strength) AS medicine_name,
+      l.dosage_form AS form,
+      l.owner_user_id AS owner_id,
+      l.quantity_base AS medicine_quantity,
+      owner.workplace AS owner_hospital,
+      requester.display_name AS requester_name,
+      requester.workplace AS requester_hospital
+    FROM sharing.request r
+    JOIN sharing.listing l ON l.id = r.listing_id
+    JOIN core.app_user owner ON owner.id = l.owner_user_id
+    JOIN core.app_user requester ON requester.id = r.requester_user_id
+
+    UNION ALL
+
+    SELECT
+      'pharmacy:' || r.id::text AS id,
+      'pharmacy'::text AS source,
+      r.user_id AS requester_id,
+      p.id AS medicine_id,
+      r.qty_base AS quantity,
+      CASE
+        WHEN r.status IN ('confirmed','picked_up') THEN 'accepted'
+        WHEN r.status IN ('cancelled','expired') THEN 'declined'
+        ELSE 'pending'
+      END AS status,
+      NULL::text AS note,
+      r.created_at,
+      p.name AS medicine_name,
+      d.dosage_form AS form,
+      owner.user_id AS owner_id,
+      inventory.quantity AS medicine_quantity,
+      org.name AS owner_hospital,
+      requester.display_name AS requester_name,
+      requester.workplace AS requester_hospital
+    FROM pharmacy.reservation r
+    JOIN pharmacy.product p ON p.id = r.product_id
+    JOIN pharmacy.pharmacy ph ON ph.id = r.pharmacy_id
+    JOIN core.organization org ON org.id = ph.org_id
+    JOIN core.app_user requester ON requester.id = r.user_id
+    LEFT JOIN pharmacy.drug d ON d.id = p.drug_id
+    LEFT JOIN LATERAL (
+      SELECT member.user_id
+      FROM core.org_member member
+      WHERE member.org_id = org.id AND member.active
+      ORDER BY (member.role = 'owner') DESC, member.created_at
+      LIMIT 1
+    ) owner ON true
+    LEFT JOIN LATERAL (
+      SELECT COALESCE(SUM(s.qty_base) FILTER (WHERE b.expiry_date >= current_date), 0)::integer AS quantity
+      FROM pharmacy.stock s
+      JOIN pharmacy.batch b ON b.id = s.batch_id
+      WHERE s.product_id = p.id AND s.pharmacy_id = ph.id
+    ) inventory ON true
+  ) requests
 `;
 
-export async function findRequest(id: string | number) {
-  const full = await query(`${REQUEST_SQL} WHERE r.id = $1`, [id]);
+const REQUEST_ID_PATTERN = /^(sharing|pharmacy):([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+
+function parseRequestId(id: string) {
+  const match = REQUEST_ID_PATTERN.exec(id);
+  if (!match) throw new HttpError(400, 'Mã yêu cầu không hợp lệ.');
+  return { source: match[1].toLowerCase(), id: match[2] };
+}
+
+export async function findRequest(id: string) {
+  parseRequestId(id);
+  const full = await query(`${REQUEST_SQL} WHERE requests.id = $1`, [id]);
   return full.rows[0];
 }
 
 interface TransitionOptions {
-  /** Nếu có, chỉ chủ sở hữu thuốc này mới được xử lý (dùng cho nhân viên/bệnh nhân; admin bỏ qua). */
-  onlyOwnerId?: number;
+  onlyOwnerId?: string;
   stockErrorMessage: string;
 }
 
-/**
- * Đổi trạng thái yêu cầu chia sẻ và điều chỉnh tồn kho trong một transaction.
- * Khóa dòng FOR UPDATE để tránh duyệt trùng.
- */
 export async function transitionRequest(
-  id: string | number,
+  requestKey: string,
   status: RequestStatus,
   { onlyOwnerId, stockErrorMessage }: TransitionOptions,
 ) {
+  const { source, id } = parseRequestId(requestKey);
   return withTransaction(async (client) => {
+    if (source === 'sharing') {
+      const current = await client.query<{
+        id: string;
+        status: RequestStatus;
+        quantity_base: number;
+        listing_id: string;
+        owner_user_id: string;
+        listing_quantity: number;
+        listing_status: string;
+      }>(
+        `SELECT r.id, r.status, r.quantity_base, l.id AS listing_id, l.owner_user_id,
+                l.quantity_base AS listing_quantity, l.status AS listing_status
+         FROM sharing.request r
+         JOIN sharing.listing l ON l.id = r.listing_id
+         WHERE r.id = $1
+         FOR UPDATE OF r, l`,
+        [id],
+      );
+      const row = current.rows[0];
+      if (!row) throw new HttpError(404, 'Không tìm thấy yêu cầu.');
+      if (onlyOwnerId !== undefined && row.owner_user_id !== onlyOwnerId) {
+        throw new HttpError(403, 'Chỉ chủ sở hữu nguồn thuốc mới xử lý yêu cầu này.');
+      }
+
+      if (status === 'accepted' && row.status !== 'accepted') {
+        if (row.listing_status !== 'approved' || row.listing_quantity < row.quantity_base) {
+          throw new HttpError(400, stockErrorMessage);
+        }
+        const remaining = row.listing_quantity - row.quantity_base;
+        await client.query(
+          `UPDATE sharing.listing
+           SET quantity_base = CASE WHEN $2 = 'completed' THEN quantity_base ELSE $1 END,
+               status = $2,
+               updated_at = now()
+           WHERE id = $3`,
+          [remaining, remaining === 0 ? 'completed' : 'approved', row.listing_id],
+        );
+      } else if (row.status === 'accepted' && status !== 'accepted') {
+        await client.query(
+          `UPDATE sharing.listing
+           SET quantity_base = CASE WHEN status = 'completed' THEN $1 ELSE quantity_base + $1 END,
+               status = CASE WHEN status = 'completed' THEN 'approved' ELSE status END,
+               updated_at = now()
+           WHERE id = $2`,
+          [row.quantity_base, row.listing_id],
+        );
+      }
+
+      const saved = await client.query<{ status: RequestStatus }>(
+        'UPDATE sharing.request SET status = $1 WHERE id = $2 RETURNING status',
+        [status, id],
+      );
+      return { id: requestKey, status: saved.rows[0].status };
+    }
+
     const current = await client.query<{
-      id: number; status: RequestStatus; quantity: number;
-      medicine_id: number; owner_id: number; stock: number; med_status: string;
+      id: string;
+      status: string;
+      product_id: string;
+      pharmacy_id: string;
+      user_id: string;
+      qty_base: number;
     }>(
-      `SELECT r.id, r.status, r.quantity, m.id AS medicine_id, m.owner_id, m.quantity AS stock, m.status AS med_status
-       FROM share_requests r JOIN medicines m ON m.id = r.medicine_id WHERE r.id = $1 FOR UPDATE`,
+      `SELECT id, status, product_id, pharmacy_id, user_id, qty_base
+       FROM pharmacy.reservation
+       WHERE id = $1
+       FOR UPDATE`,
       [id],
     );
     const row = current.rows[0];
     if (!row) throw new HttpError(404, 'Không tìm thấy yêu cầu.');
-    if (onlyOwnerId !== undefined && row.owner_id !== onlyOwnerId) {
-      throw new HttpError(403, 'Chỉ chủ sở hữu nguồn thuốc mới xử lý yêu cầu này.');
+    if (onlyOwnerId !== undefined) {
+      const isMember = await client.query<{ allowed: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM pharmacy.pharmacy ph
+           JOIN core.org_member member ON member.org_id = ph.org_id
+           WHERE ph.id = $1 AND member.user_id = $2 AND member.active
+         ) AS allowed`,
+        [row.pharmacy_id, onlyOwnerId],
+      );
+      if (!isMember.rows[0]?.allowed) {
+        throw new HttpError(403, 'Chỉ nhân viên nhà thuốc sở hữu mới xử lý yêu cầu này.');
+      }
     }
 
-    if (status === 'accepted' && row.status !== 'accepted') {
-      if (row.stock < row.quantity) throw new HttpError(400, stockErrorMessage);
-      const left = row.stock - row.quantity;
-      await client.query(
-        `UPDATE medicines SET quantity = $1, status = $2 WHERE id = $3`,
-        [left, left === 0 ? 'reserved' : 'available', row.medicine_id],
+    if (status === 'accepted' && row.status !== 'confirmed') {
+      const stock = await client.query<{ qty_base: number; expiry_date: string }>(
+        `SELECT s.qty_base, b.expiry_date
+         FROM pharmacy.stock s
+         JOIN pharmacy.batch b ON b.id = s.batch_id
+         WHERE s.product_id = $1 AND s.pharmacy_id = $2 AND s.qty_base > 0
+         FOR UPDATE OF s`,
+        [row.product_id, row.pharmacy_id],
       );
-    } else if (row.status === 'accepted' && status !== 'accepted') {
-      const restored = row.stock + row.quantity;
-      await client.query(
-        `UPDATE medicines SET quantity = $1, status = $2 WHERE id = $3`,
-        [restored, row.med_status === 'reserved' && restored > 0 ? 'available' : row.med_status, row.medicine_id],
+      const quantityAvailable = stock.rows
+        .filter((stockRow) => stockRow.expiry_date >= new Date().toISOString().slice(0, 10))
+        .reduce((sum, stockRow) => sum + stockRow.qty_base, 0);
+      const reservations = await client.query<{ quantity: number }>(
+        `SELECT COALESCE(SUM(qty_base), 0)::integer AS quantity
+         FROM pharmacy.reservation
+         WHERE product_id = $1 AND pharmacy_id = $2
+           AND status IN ('pending','confirmed') AND expires_at > now() AND id <> $3`,
+        [row.product_id, row.pharmacy_id, row.id],
       );
+      if (quantityAvailable - reservations.rows[0].quantity < row.qty_base) {
+        throw new HttpError(400, stockErrorMessage);
+      }
     }
-
-    const saved = await client.query<{ id: number; status: RequestStatus; quantity: number }>(
-      `UPDATE share_requests SET status = $1 WHERE id = $2 RETURNING id, status, quantity`,
-      [status, id],
+    const pharmacyStatus = status === 'accepted'
+      ? 'confirmed'
+      : status === 'declined'
+        ? 'cancelled'
+        : 'pending';
+    const saved = await client.query(
+      'UPDATE pharmacy.reservation SET status = $1 WHERE id = $2 RETURNING id',
+      [pharmacyStatus, id],
     );
-    return saved.rows[0];
+    return { id: `pharmacy:${saved.rows[0].id}`, status };
   });
 }

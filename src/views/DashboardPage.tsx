@@ -126,7 +126,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
 
   const [emergencies, setEmergencies] = useState<Emergency[]>([]);
   const [callPhone, setCallPhone] = useState('');
-  const [selectedEmergencyId, setSelectedEmergencyId] = useState<number | null>(null);
+  const [selectedEmergencyId, setSelectedEmergencyId] = useState<string | null>(null);
   const [nearbyHospitals, setNearbyHospitals] = useState<HospitalData[]>([]);
   const [selectedHospitalId, setSelectedHospitalId] = useState('');
 
@@ -278,7 +278,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
 
   const pageTitle = active === 'Tổng quan' ? 'Tổng quan điều phối' : active;
   const steps = [
-    ['Chào mừng đến An Mạch', 'Đây là không gian làm việc dành cho bác sĩ, dược sĩ và đơn vị y tế được kết nối trực tiếp với cơ sở dữ liệu.'],
+    ['Chào mừng đến MedLink', 'Đây là không gian làm việc dành cho bác sĩ, dược sĩ và đơn vị y tế được kết nối trực tiếp với cơ sở dữ liệu.'],
     ['Theo dõi tổng quan', 'Xem nhanh nguồn thuốc, yêu cầu chia sẻ và các ca cấp cứu đang mở tại đơn vị.'],
     ['Quản lý nguồn thuốc', 'Thêm thuốc vào kho, tạo đề nghị trao tặng hoặc gửi yêu cầu nhận thuốc từ đơn vị khác.'],
     ['Điều phối & cấp cứu', 'Theo dõi vị trí SOS trên bản đồ PostGIS/Vietmap, gọi hỗ trợ y tế và bàn giao bệnh viện.']
@@ -408,7 +408,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
     }
   };
 
-  const handleRequestAction = async (id: number, status: RequestStatus) => {
+  const handleRequestAction = async (id: string, status: RequestStatus) => {
     try {
       await api.requests.update(id, status);
       await loadAll(true);
@@ -418,7 +418,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
     }
   };
 
-  const handleEmergencyPatch = async (id: number, payload: ApiPayload, message?: string) => {
+  const handleEmergencyPatch = async (id: string, payload: ApiPayload, message?: string) => {
     try {
       const updated = await api.emergencies.update(id, payload);
       setEmergencies(prev => prev.map(item => (item.id === id ? updated : item)));
@@ -557,7 +557,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
         <div className="side-help">
           <div className="help-icon"><CircleHelp size={17} /></div>
           <b>Cần hỗ trợ?</b>
-          <p>Đồng bộ dữ liệu trực tiếp với hệ thống An Mạch.</p>
+          <p>Đồng bộ dữ liệu trực tiếp với hệ thống MedLink.</p>
           <button onClick={() => loadAll(false)}>Làm mới dữ liệu <ArrowRight size={13} /></button>
         </div>
       </aside>
@@ -933,7 +933,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
                             onClick={() =>
                               handleEmergencyPatch(
                                 selectedEmergency.id,
-                                { status: 'completed', hospitalId: Number(selectedHospitalId) },
+                                { status: 'completed', hospitalId: selectedHospitalId },
                                 'Đã hoàn thành ca cấp cứu và bàn giao bệnh viện.'
                               )
                             }

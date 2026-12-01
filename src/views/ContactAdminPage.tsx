@@ -64,7 +64,7 @@ export default function ContactAdminPage({ back }: ContactAdminPageProps) {
       <div className="contact-wrap">
         <div className="contact-intro">
           <div className="eyebrow">DÀNH CHO ĐƠN VỊ CHUYÊN MÔN</div>
-          <h1>Kết nối cùng<br /><em>mạng lưới An Mạch.</em></h1>
+          <h1>Kết nối cùng<br /><em>mạng lưới MedLink.</em></h1>
           <p>Tài khoản bác sĩ, dược sĩ và bệnh viện cần được xác minh. Hãy để lại thông tin, đội ngũ quản trị sẽ xét duyệt và gửi liên kết kích hoạt qua email.</p>
           <div className="contact-benefits">
             <span><ShieldCheck /> Xác minh chuyên môn</span>
