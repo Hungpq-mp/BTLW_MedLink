@@ -34,7 +34,7 @@ export const PATCH = authed<Params>(['staff', 'admin', 'patient'], async (req, {
       )
     : null;
   const ownsListing = medicine.owner_role === 'patient' && medicine.owner_id === user.id;
-  if (user.role !== 'admin' && !ownsListing && !ownsProduct?.rows[0]?.allowed) {
+  if (user.role !== 'admin' && user.role !== 'super_admin' && !ownsListing && !ownsProduct?.rows[0]?.allowed) {
     throw new HttpError(403, 'Bạn chỉ sửa được thuốc thuộc tài khoản hoặc nhà thuốc của mình.');
   }
 
@@ -68,7 +68,7 @@ export const PATCH = authed<Params>(['staff', 'admin', 'patient'], async (req, {
 
   await withTransaction(async (client) => {
     if (medicine.owner_role === 'patient') {
-      if (body.status !== undefined && user.role !== 'admin') {
+      if (body.status !== undefined && user.role !== 'admin' && user.role !== 'super_admin') {
         throw new HttpError(403, 'Chỉ quản trị viên mới có thể duyệt tin chia sẻ.');
       }
       const listingStatus = body.status === 'available'
@@ -205,7 +205,7 @@ export const DELETE = authed<Params>(['staff', 'admin', 'patient'], async (_req,
   );
   const medicine = current.rows[0];
   if (!medicine) throw new HttpError(404, 'Không tìm thấy thuốc.');
-  if (user.role !== 'admin') {
+  if (user.role !== 'admin' && user.role !== 'super_admin') {
     const ownsRecord = medicine.owner_role === 'patient'
       ? medicine.owner_id === user.id
       : medicine.owner_role === 'staff'

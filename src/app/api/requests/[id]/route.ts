@@ -11,7 +11,7 @@ export const PATCH = authed<{ id: string }>(['staff', 'admin', 'patient'], async
   if (!STATUSES.includes(status)) throw new HttpError(400, 'Trạng thái không hợp lệ.');
 
   await transitionRequest(params.id, status, {
-    onlyOwnerId: user.role === 'admin' ? undefined : user.id,
+    onlyOwnerId: user.role === 'admin' || user.role === 'super_admin' ? undefined : user.id,
     stockErrorMessage: 'Kho không còn đủ số lượng.',
   });
   return NextResponse.json(await findRequest(params.id));

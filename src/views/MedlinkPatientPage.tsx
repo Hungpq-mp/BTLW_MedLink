@@ -6,7 +6,7 @@ import {
   Activity, ArrowDownUp, ArrowLeft, ArrowRight, Camera, Check, ChevronDown,
   CircleHelp, Clock3, Cross, FilePlus2, Filter, HeartPulse, ImagePlus, Map as MapIcon, MapPin,
   LogOut, MessageCircle, Navigation, Package, Plus, Search, Settings, ShieldCheck,
-  Siren, Store, Truck, UserRound, X,
+  Siren, Store, Trash2, Truck, UserRound, X,
 } from 'lucide-react'
 import { api, getErrorMessage } from '@/lib/api'
 import HealthChatbot from '@/components/HealthChatbot'
@@ -330,6 +330,9 @@ function SearchPanel({
   const [editingPrescription, setEditingPrescription] = useState(false)
   const [draftPrescription, setDraftPrescription] = useState<PrescriptionMedicine[]>([])
   const [selectedPrescriptionImage, setSelectedPrescriptionImage] = useState<File | null>(null)
+  const [prescriptionOcrStatus, setPrescriptionOcrStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
+  const [prescriptionOcrText, setPrescriptionOcrText] = useState('')
+  const [recognizingPrescription, setRecognizingPrescription] = useState(false)
   const [savingPrescription, setSavingPrescription] = useState(false)
   const uploadInputRef = useRef<HTMLInputElement | null>(null)
   const cameraVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -426,20 +429,45 @@ function SearchPanel({
     setRequestError(null)
   }
 
-  const handlePrescriptionImage = (event: ChangeEvent<HTMLInputElement>) => {
-    const image = event.target.files?.[0]
-    event.target.value = ''
-    if (!image) return
-    if (!image.type.startsWith('image/')) {
-      setRequestError('Vui lòng chọn tệp hình ảnh.')
+  const recognizePrescriptionImage = async (image: File) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(image.type)) {
+      setRequestError('Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.')
       return
     }
     if (image.size > 10 * 1024 * 1024) {
       setRequestError('Ảnh đơn thuốc phải nhỏ hơn 10 MB.')
       return
     }
+    if (recognizingPrescription) return
+
     setRequestError(null)
     setSelectedPrescriptionImage(image)
+    setPrescriptionOcrText('')
+    setPrescriptionOcrStatus('loading')
+    setRecognizingPrescription(true)
+    try {
+      const result = await api.prescription.recognize(image)
+      setPrescriptionOcrText(result.rawText)
+      setDraftPrescription(result.items.length
+        ? result.items
+        : [{ name: '', quantity: 1, unit: 'viên', prescriptionRequired: true }])
+      setEditingPrescription(true)
+      setPrescriptionOcrStatus('success')
+      setRequestError(result.items.length
+        ? null
+        : 'Chưa tìm thấy tên thuốc rõ ràng. Hãy xem phần văn bản nhận dạng và nhập thuốc thủ công.')
+    } catch (failure) {
+      setPrescriptionOcrStatus('error')
+      setRequestError(getErrorMessage(failure))
+    } finally {
+      setRecognizingPrescription(false)
+    }
+  }
+
+  const handlePrescriptionImage = (event: ChangeEvent<HTMLInputElement>) => {
+    const image = event.target.files?.[0]
+    event.target.value = ''
+    if (image) void recognizePrescriptionImage(image)
   }
 
   const closeCamera = () => {
@@ -523,8 +551,8 @@ function SearchPanel({
         setCameraError('Không thể tạo ảnh. Vui lòng thử chụp lại.')
         return
       }
-      setSelectedPrescriptionImage(new File([blob], `don-thuoc-${Date.now()}.jpg`, { type: 'image/jpeg' }))
       closeCamera()
+      void recognizePrescriptionImage(new File([blob], `don-thuoc-${Date.now()}.jpg`, { type: 'image/jpeg' }))
     }, 'image/jpeg', 0.9)
   }
 
@@ -545,6 +573,19 @@ function SearchPanel({
       await onSavePrescription(draftPrescription.filter((item) => item.name.trim()))
       setReservedPharmacies([])
       setEditingPrescription(false)
+    } catch (failure) {
+      setRequestError(getErrorMessage(failure))
+    } finally {
+      setSavingPrescription(false)
+    }
+  }
+
+  const removeSavedPrescription = async (index: number) => {
+    setSavingPrescription(true)
+    setRequestError(null)
+    try {
+      await onSavePrescription(prescription.filter((_, itemIndex) => itemIndex !== index))
+      setReservedPharmacies([])
     } catch (failure) {
       setRequestError(getErrorMessage(failure))
     } finally {
@@ -599,7 +640,26 @@ function SearchPanel({
               : () => editPrescription(prescription.length > 0)}
           >{editingPrescription ? <X size={17} /> : <Plus size={18} />}</button>
         </div>
+        <input ref={uploadInputRef} className="prescription-file-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePrescriptionImage} aria-label="Tải ảnh đơn thuốc lên" />
+        <div className="prescription-image-actions">
+          <button type="button" disabled={recognizingPrescription} onClick={() => void openCamera()}><Camera size={15} /> Chụp ảnh</button>
+          <button type="button" disabled={recognizingPrescription} onClick={() => uploadInputRef.current?.click()}><ImagePlus size={15} /> Tải ảnh lên</button>
+        </div>
+        {selectedPrescriptionImage && <p className="prescription-image-selected">
+          {selectedPrescriptionImage.name} · {prescriptionOcrStatus === 'loading'
+            ? 'Đang nhận dạng ảnh…'
+            : prescriptionOcrStatus === 'success'
+              ? 'Đã nhận dạng; vui lòng kiểm tra kết quả.'
+              : prescriptionOcrStatus === 'error'
+                ? 'Nhận dạng chưa thành công.'
+                : 'Đã chọn ảnh.'}
+        </p>}
+        {prescriptionOcrText && <details className="prescription-ocr-text">
+          <summary>Văn bản đọc được từ ảnh</summary>
+          <pre>{prescriptionOcrText}</pre>
+        </details>}
         {editingPrescription ? <div className="prescription-editor">
+          <p className="prescription-ocr-warning">Hãy kiểm tra tên thuốc, số lượng và đơn vị trước khi lưu. OCR có thể nhầm; số lượng không đọc rõ được mặc định là 1.</p>
           {draftPrescription.map((item, index) => <div className="prescription-edit-row" key={`prescription-${index}`}>
             <label>Tên thuốc<input value={item.name} maxLength={120} onChange={(event) => setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, name: event.target.value } : row))} placeholder="Ví dụ: Paracetamol 500 mg" /></label>
             <div className="prescription-edit-quantity">
@@ -611,18 +671,20 @@ function SearchPanel({
           </div>)}
           <div className="prescription-editor-actions">
             <button type="button" className="secondary-action" disabled={draftPrescription.length >= 30} onClick={() => setDraftPrescription((current) => [...current, { name: '', quantity: 1, unit: 'viên', prescriptionRequired: false }])}><Plus size={13} /> Thêm thuốc</button>
-            <button type="button" className="primary-action" disabled={savingPrescription} onClick={() => void savePrescription()}>{savingPrescription ? 'Đang lưu…' : 'Lưu danh sách'}</button>
+            <button type="button" className="primary-action" disabled={savingPrescription || recognizingPrescription} onClick={() => void savePrescription()}>{savingPrescription ? 'Đang lưu…' : recognizingPrescription ? 'Đang nhận dạng…' : 'Lưu danh sách'}</button>
           </div>
-        </div> : prescription.length ? prescription.map((item, index) => <div className="prescription-row" key={`${item.name}-${index}`}><span>{item.name} {item.prescriptionRequired && <em>Kê đơn</em>}</span><span>{item.quantity} {item.unit}</span></div>) : <>
-          <input ref={uploadInputRef} className="prescription-file-input" type="file" accept="image/*" onChange={handlePrescriptionImage} aria-label="Tải ảnh đơn thuốc lên" />
-          <div className="prescription-image-actions">
-            <button type="button" onClick={() => void openCamera()}><Camera size={15} /> Chụp ảnh</button>
-            <button type="button" onClick={() => uploadInputRef.current?.click()}><ImagePlus size={15} /> Tải ảnh lên</button>
-          </div>
-          {selectedPrescriptionImage
-            ? <p className="prescription-image-selected">{selectedPrescriptionImage.name} · Ảnh chỉ lưu trên thiết bị, chưa được nhận dạng; nhấn + để nhập thuốc.</p>
-            : <p>Chưa có đơn thuốc. Chụp ảnh, tải ảnh lên hoặc nhấn + để thêm thuốc. Đơn đã nhập sẽ được lưu vào tài khoản của bạn.</p>}
-        </>}
+        </div> : prescription.length ? prescription.map((item, index) => <div className="prescription-row" key={`${item.name}-${index}`}>
+          <span>{item.name} {item.prescriptionRequired && <em>Kê đơn</em>}</span>
+          <span>{item.quantity} {item.unit}</span>
+          <button
+            type="button"
+            className="remove-saved-prescription"
+            aria-label={`Xóa ${item.name} khỏi danh sách`}
+            title={`Xóa ${item.name}`}
+            disabled={savingPrescription}
+            onClick={() => void removeSavedPrescription(index)}
+          ><Trash2 size={13} /></button>
+        </div>) : <p>Chưa có đơn thuốc. Tải ảnh để nhận dạng hoặc nhấn + để nhập thuốc. Danh sách chỉ được lưu sau khi bạn xác nhận.</p>}
         {!editingPrescription && prescription.length > 0 && <p>Kiểm tra lại tên và số lượng. Danh sách do bạn nhập, chưa được xác minh từ đơn thuốc.</p>}
       </section>
       {cameraOpen && <div className="prescription-camera-backdrop" role="presentation" onClick={closeCamera}>

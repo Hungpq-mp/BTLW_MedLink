@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Bot, LoaderCircle, MessageCircle, Send, Stethoscope, X } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { api, getErrorMessage } from '@/lib/api';
 import styles from './HealthChatbot.module.css';
 
@@ -19,12 +21,13 @@ export default function HealthChatbot({ audience }: { audience: 'patient' | 'sta
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const scrollTarget = useRef<HTMLDivElement | null>(null);
+  const messagesContainer = useRef<HTMLDivElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
 
   useEffect(() => {
-    scrollTarget.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, sending]);
+    const container = messagesContainer.current;
+    container?.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+  }, [messages]);
 
   const sendMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -86,7 +89,7 @@ export default function HealthChatbot({ audience }: { audience: 'patient' | 'sta
             Thông tin chỉ mang tính tham khảo, không thay thế khám hoặc tư vấn y tế. Trường hợp khẩn cấp, gọi 115.
           </div>
 
-          <div className={styles.messages} aria-live="polite">
+          <div className={styles.messages} ref={messagesContainer} aria-live="polite">
             {messages.length === 0 && (
               <div className={styles.welcome}>
                 <span className={styles.botIcon}><Bot size={19} /></span>
@@ -108,7 +111,24 @@ export default function HealthChatbot({ audience }: { audience: 'patient' | 'sta
                 className={`${styles.message} ${message.role === 'user' ? styles.userMessage : styles.assistantMessage}`}
               >
                 {message.role === 'assistant' && <Bot className={styles.messageIcon} size={15} />}
-                <p>{message.content}</p>
+                {message.role === 'assistant' ? (
+                  <div className={styles.markdown}>
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        table: ({ children }) => (
+                          <div className={styles.tableWrap}>
+                            <table>{children}</table>
+                          </div>
+                        ),
+                      }}
+                    >
+                      {message.content}
+                    </ReactMarkdown>
+                  </div>
+                ) : (
+                  <p>{message.content}</p>
+                )}
               </article>
             ))}
 
@@ -119,7 +139,6 @@ export default function HealthChatbot({ audience }: { audience: 'patient' | 'sta
               </div>
             )}
             {error && <p className={styles.error} role="alert">{error}</p>}
-            <div ref={scrollTarget} />
           </div>
 
           <form className={styles.composer} ref={formRef} onSubmit={sendMessage}>

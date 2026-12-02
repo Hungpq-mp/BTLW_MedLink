@@ -6,7 +6,7 @@ import { MEDICINE_SQL } from '@/server/medicines';
 import { findRequest, REQUEST_SQL } from '@/server/shareRequests';
 
 export const GET = authed(['staff', 'admin', 'patient'], async (_req, { user }) => {
-  if (user.role === 'admin') {
+  if (user.role === 'admin' || user.role === 'super_admin') {
     const rows = await query(`${REQUEST_SQL} ORDER BY requests.created_at DESC`);
     return NextResponse.json(rows.rows);
   }

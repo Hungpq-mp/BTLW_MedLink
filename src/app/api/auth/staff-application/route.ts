@@ -1,5 +1,6 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { hashPassword, newToken, normalizePhone } from '@/server/auth';
+import { hashPassword, normalizePhone } from '@/server/auth';
 import { query, withTransaction } from '@/server/db';
 import { handler, HttpError, isUniqueViolation, readBody } from '@/server/http';
 
@@ -15,40 +16,46 @@ async function uniqueUsername(base: string): Promise<string> {
 }
 
 export const POST = handler(async (req) => {
-  const { name, roleTitle, unit, email, phone, license, message } = await readBody(req);
-  if (!name || !email || !unit) throw new HttpError(400, 'Cần họ tên, email và đơn vị công tác.');
+  const { name, roleTitle, hospitalId, unit, email, phone, license, message, departmentId, position } = await readBody(req);
+  if (!name || !email || (!hospitalId && !unit)) throw new HttpError(400, 'Cần họ tên, email và bệnh viện.');
   const normalizedEmail = String(email).trim().toLowerCase();
   const username = await uniqueUsername(normalizedEmail.split('@')[0]);
-  const passwordHash = await hashPassword(newToken());
+  const passwordHash = await hashPassword(crypto.randomBytes(24).toString('hex'));
   const normalizedPhone = normalizePhone(phone);
-  const organizationType = String(roleTitle || '').toLowerCase().includes('dược')
-    ? 'pharmacy_owner'
-    : 'hospital';
-  const memberRole = organizationType === 'pharmacy_owner' ? 'pharmacist' : 'hospital_staff';
   try {
     await withTransaction(async (client) => {
-      const created = await client.query<{ id: string }>(
-        `INSERT INTO core.app_user (phone_e164, display_name, email, workplace, bio)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING id`,
-        [normalizedPhone, String(name).trim(), normalizedEmail, String(unit).trim(), [roleTitle, message].filter(Boolean).join('\n') || null],
+      let hospital = hospitalId
+        ? await client.query<{ id: string }>(`SELECT id FROM core.organization WHERE id=$1 AND type='hospital' AND status='active'`, [hospitalId])
+        : await client.query<{ id: string }>(`SELECT id FROM core.organization WHERE lower(name)=lower($1) AND type='hospital' AND status='active' ORDER BY created_at LIMIT 1`, [String(unit).trim()]);
+      if (!hospital.rows[0]) throw new HttpError(404, 'Không tìm thấy bệnh viện đang hoạt động.');
+
+      let user = await client.query<{ id: string }>(
+        `SELECT id FROM core.app_user WHERE lower(email)=lower($1)`,
+        [normalizedEmail],
       );
-      const userId = created.rows[0].id;
+      let userId = user.rows[0]?.id;
+      if (!userId) {
+        const created = await client.query<{ id: string }>(
+          `INSERT INTO core.app_user (phone_e164, display_name, email, workplace, bio, status)
+           VALUES ($1,$2,$3,$4,$5,'pending') RETURNING id`,
+          [normalizedPhone, String(name).trim(), normalizedEmail, String(unit || '').trim(), [roleTitle, message].filter(Boolean).join('\n') || null],
+        );
+        userId = created.rows[0].id;
+        await client.query(
+          `INSERT INTO core.auth_identity (user_id, username, password_hash)
+           VALUES ($1,$2,$3)`,
+          [userId, username, passwordHash],
+        );
+      }
       await client.query(
-        `INSERT INTO core.auth_identity (user_id, username, password_hash)
-         VALUES ($1, $2, $3)`,
-        [userId, username, passwordHash],
-      );
-      const organization = await client.query<{ id: string }>(
-        `INSERT INTO core.organization (name, type, status, phone)
-         VALUES ($1, $2, 'pending', $3)
-         RETURNING id`,
-        [String(unit).trim(), organizationType, normalizedPhone],
-      );
-      await client.query(
-        `INSERT INTO core.org_member (org_id, user_id, role, license_no)
-         VALUES ($1, $2, $3, $4)`,
-        [organization.rows[0].id, userId, memberRole, license || null],
+        `INSERT INTO core.hospital_membership_application (
+           hospital_id, user_id, department_id, position, license_no, note, status
+         ) VALUES ($1,$2,$3,$4,$5,$6,'pending')
+         ON CONFLICT (hospital_id, user_id) DO UPDATE SET
+           department_id=EXCLUDED.department_id, position=EXCLUDED.position,
+           license_no=EXCLUDED.license_no, note=EXCLUDED.note,
+           status='pending', rejection_reason=NULL, reviewed_at=NULL, updated_at=now()`,
+        [hospital.rows[0].id, userId, departmentId || null, position || roleTitle || null, license || null, message || null],
       );
     });
   } catch (err) {

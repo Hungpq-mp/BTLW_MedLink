@@ -1,4 +1,5 @@
-easyocr>=1.7.0
+paddlepaddle>=3.0.0
+paddleocr>=3.7.0
 flask>=2.3.0
 flask-cors>=4.0.0
 numpy>=1.24.0

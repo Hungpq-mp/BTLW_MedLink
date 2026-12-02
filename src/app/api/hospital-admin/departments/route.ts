@@ -1,0 +1,28 @@
+import { NextResponse } from 'next/server';
+import { authed, requireHospitalAdmin } from '@/server/auth';
+import { query } from '@/server/db';
+import { HttpError, readBody } from '@/server/http';
+
+export const GET = authed(['staff', 'hospital_admin'], async (_req, { user }) => {
+  const hospitalId = await requireHospitalAdmin(user);
+  const result = await query(
+    `SELECT id, name, code, description, active, created_at AS "createdAt"
+     FROM core.hospital_department WHERE hospital_id = $1 ORDER BY name`,
+    [hospitalId],
+  );
+  return NextResponse.json(result.rows);
+});
+
+export const POST = authed(['staff', 'hospital_admin'], async (req, { user }) => {
+  const hospitalId = await requireHospitalAdmin(user);
+  const body = await readBody(req);
+  const name = String(body.name || '').trim();
+  if (!name) throw new HttpError(400, 'Cần tên khoa/phòng.');
+  const result = await query(
+    `INSERT INTO core.hospital_department (hospital_id, name, code, description)
+     VALUES ($1,$2,$3,$4)
+     RETURNING id, name, code, description, active`,
+    [hospitalId, name, body.code || null, body.description || null],
+  );
+  return NextResponse.json(result.rows[0], { status: 201 });
+});

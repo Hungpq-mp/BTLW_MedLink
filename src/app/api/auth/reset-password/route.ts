@@ -20,6 +20,10 @@ export const POST = handler(async (req) => {
       'UPDATE core.auth_identity SET password_hash = $1, updated_at = now() WHERE user_id = $2',
       [passwordHash, row.user_id],
     );
+    await client.query(
+      'UPDATE core.app_user SET must_change_password = false WHERE id = $1',
+      [row.user_id],
+    );
     await client.query('UPDATE core.password_reset SET used_at = now() WHERE id = $1', [row.id]);
   });
   return NextResponse.json({ message: 'Đã đặt lại mật khẩu. Bạn có thể đăng nhập.' });

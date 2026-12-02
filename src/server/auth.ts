@@ -21,7 +21,39 @@ export const USER_SELECT = `
           AND ur.role_code IN ('super_admin','ops_admin','medical_reviewer','content_moderator')
           AND ur.revoked_at IS NULL
           AND (ur.expires_at IS NULL OR ur.expires_at > now())
-      ) THEN 'admin'
+      ) THEN 'super_admin'
+      WHEN EXISTS (
+        SELECT 1
+        FROM core.user_role ur
+        WHERE ur.user_id = u.id
+          AND ur.role_code = 'hospital_admin'
+          AND ur.revoked_at IS NULL
+          AND (ur.expires_at IS NULL OR ur.expires_at > now())
+      ) THEN 'hospital_admin'
+      WHEN EXISTS (
+        SELECT 1 FROM core.user_role ur
+        WHERE ur.user_id=u.id AND ur.role_code='department_admin'
+          AND ur.revoked_at IS NULL
+          AND (ur.expires_at IS NULL OR ur.expires_at>now())
+      ) THEN 'department_admin'
+      WHEN EXISTS (
+        SELECT 1 FROM core.user_role ur
+        WHERE ur.user_id=u.id AND ur.role_code='doctor'
+          AND ur.revoked_at IS NULL
+          AND (ur.expires_at IS NULL OR ur.expires_at>now())
+      ) THEN 'doctor'
+      WHEN EXISTS (
+        SELECT 1 FROM core.user_role ur
+        WHERE ur.user_id=u.id AND ur.role_code='nurse'
+          AND ur.revoked_at IS NULL
+          AND (ur.expires_at IS NULL OR ur.expires_at>now())
+      ) THEN 'nurse'
+      WHEN EXISTS (
+        SELECT 1 FROM core.user_role ur
+        WHERE ur.user_id=u.id AND ur.role_code='pharmacist'
+          AND ur.revoked_at IS NULL
+          AND (ur.expires_at IS NULL OR ur.expires_at>now())
+      ) THEN 'pharmacist'
       WHEN member.user_id IS NOT NULL THEN 'staff'
       ELSE 'patient'
     END AS role,
@@ -32,6 +64,7 @@ export const USER_SELECT = `
         AND (NOT member.active OR member.organization_status <> 'active') THEN 'pending'
       ELSE 'active'
     END AS status,
+    u.must_change_password AS "mustChangePassword",
     COALESCE(identity.username, split_part(u.email, '@', 1), u.phone_e164, u.id::text) AS username,
     u.display_name AS name,
     u.phone_e164 AS phone,
@@ -112,12 +145,49 @@ export async function requireUser(req: NextRequest): Promise<User> {
 }
 
 export function assertRole(user: User, roles: UserRole[]): void {
-  if (!roles.includes(user.role)) {
+  const compatibleRoles: UserRole[] = user.role === 'super_admin' && roles.includes('admin')
+    ? [...roles, 'super_admin']
+    : roles;
+  if (!compatibleRoles.includes(user.role)) {
     throw new HttpError(403, 'Bạn không có quyền thực hiện thao tác này.');
   }
-  if (user.role !== 'admin' && user.status !== 'active') {
+  if (!['admin', 'super_admin'].includes(user.role) && user.status !== 'active') {
     throw new HttpError(403, 'Tài khoản đang chờ duyệt hoặc đã bị khóa.');
   }
+}
+
+export async function requireSuperAdmin(user: User): Promise<void> {
+  if (user.role !== 'super_admin' && user.role !== 'admin') {
+    throw new HttpError(403, 'Chỉ Super Admin mới được thực hiện thao tác này.');
+  }
+}
+
+export async function getHospitalIdForUser(user: User): Promise<string | null> {
+  if (user.role === 'super_admin' || user.role === 'admin') return null;
+  const result = await query<{ org_id: string }>(
+    `SELECT m.org_id
+     FROM core.org_member m
+     JOIN core.organization o ON o.id = m.org_id
+     WHERE m.user_id = $1
+       AND m.active
+       AND m.revoked_at IS NULL
+       AND o.type = 'hospital'
+       AND o.status = 'active'
+       AND m.role IN ('hospital_admin','department_admin','doctor','nurse','pharmacist','staff','hospital_staff','admin')
+     ORDER BY m.created_at DESC
+     LIMIT 1`,
+    [user.id],
+  );
+  return result.rows[0]?.org_id ?? null;
+}
+
+export async function requireHospitalAdmin(user: User): Promise<string> {
+  if (user.role !== 'hospital_admin') {
+    throw new HttpError(403, 'Chỉ Hospital Admin mới được thực hiện thao tác này.');
+  }
+  const hospitalId = await getHospitalIdForUser(user);
+  if (!hospitalId) throw new HttpError(403, 'Tài khoản chưa được liên kết với bệnh viện đang hoạt động.');
+  return hospitalId;
 }
 
 interface AuthedContext<P> {
@@ -136,6 +206,12 @@ export function authed<P = Record<string, never>>(
 ) {
   return handler<P>(async (req, ctx) => {
     const user = await requireUser(req);
+    if (
+      user.mustChangePassword
+      && !(req.method === 'GET' && req.nextUrl.pathname === '/api/auth/me')
+    ) {
+      throw new HttpError(403, 'Bạn cần đổi mật khẩu trước khi tiếp tục sử dụng hệ thống.');
+    }
     if (roles) assertRole(user, roles);
     return fn(req, { user, params: await ctx.params });
   });
@@ -146,6 +222,14 @@ export async function hashPassword(password: unknown): Promise<string> {
     throw new HttpError(400, 'Mật khẩu cần tối thiểu 8 ký tự.');
   }
   return bcrypt.hash(String(password), 10);
+}
+
+export async function hospitalInitialPasswordHash(): Promise<string> {
+  const password = process.env.HOSPITAL_INITIAL_PASSWORD;
+  if (!password) {
+    throw new HttpError(503, 'Chưa cấu hình HOSPITAL_INITIAL_PASSWORD.');
+  }
+  return hashPassword(password);
 }
 
 export function normalizePhone(value: unknown): string | null {

@@ -1,9 +1,70 @@
-node_modules
-.next
-out
-next-env.d.ts
-*.tsbuildinfo
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# Build output
+build/
+dist/
+out/
+.next/
+.vite/
+.parcel-cache/
+.cache/
+storybook-static/
+
+# Testing
+coverage/
+.nyc_output/
+
+# Environment variables (giữ lại .env.example để làm mẫu)
 .env
 .env.local
 .env.*.local
-env.txt
+.env.development
+.env.production
+.env.test
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Editor / IDE
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Deploy / tooling
+.vercel
+.netlify
+.eslintcache
+.stylelintcache
+*.local
+prompt.md
+test_data
+# Python (ocr-server)
+.venv/
+venv/
+__pycache__/
+*.pyc

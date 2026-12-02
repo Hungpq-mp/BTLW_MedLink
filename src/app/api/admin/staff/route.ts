@@ -18,8 +18,8 @@ export const POST = authed(['admin'], async (req) => {
   try {
     const user = await withTransaction(async (client) => {
       const created = await client.query<{ id: string }>(
-        `INSERT INTO core.app_user (phone_e164, display_name, email, workplace)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO core.app_user (phone_e164, display_name, email, workplace, must_change_password)
+         VALUES ($1, $2, $3, $4, true)
          RETURNING id`,
         [normalizedPhone, String(name).trim(), normalizedEmail, String(hospital).trim()],
       );

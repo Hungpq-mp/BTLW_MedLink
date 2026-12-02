@@ -4,7 +4,11 @@ import type {
   Emergency,
   EmergencyStatus,
   Hospital,
+  HospitalDepartment,
+  HospitalJoinRequest,
+  HospitalMember,
   Medicine,
+  PrescriptionOcrResult,
   PrescriptionMedicine,
   RequestStatus,
   ShareRequest,
@@ -26,15 +30,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, headers, ...rest } = options;
+  const isMultipart = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
       credentials: 'include',
       headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined && !isMultipart ? { 'Content-Type': 'application/json' } : {}),
         ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? isMultipart ? body : JSON.stringify(body) : undefined,
       ...rest,
     });
   } catch {
@@ -104,6 +109,11 @@ export const api = {
     me: () => request<User>('/auth/me'),
     login: (identity: string, password: string) =>
       request<User>('/auth/login', { method: 'POST', body: { identity, password } }),
+    changePassword: (currentPassword: string, newPassword: string) =>
+      request<User>('/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword },
+      }),
     register: (payload: ApiPayload) =>
       request<User>('/auth/register', { method: 'POST', body: payload }),
     staffApplication: (payload: ApiPayload) =>
@@ -115,6 +125,27 @@ export const api = {
       request<MessageResponse>('/auth/forgot-password', { method: 'POST', body: { email } }),
     resetPassword: (token: string, password: string) =>
       request<MessageResponse>('/auth/reset-password', { method: 'POST', body: { token, password } }),
+  },
+
+  hospitalApplications: {
+    submit: (payload: ApiPayload) =>
+      request<{ referenceCode: string; status: string }>('/hospital-applications', { method: 'POST', body: payload }),
+    lookup: (referenceCode: string) =>
+      request<ApiPayload>(`/hospital-applications?referenceCode=${encodeURIComponent(referenceCode)}`),
+  },
+
+  hospitalAdmin: {
+    members: () => request<HospitalMember[]>('/hospital-admin/members'),
+    createMember: (payload: ApiPayload) =>
+      request<User>('/hospital-admin/members', { method: 'POST', body: payload }),
+    updateMember: (id: string, payload: ApiPayload) =>
+      request<{ ok: boolean }>(`/hospital-admin/members/${id}`, { method: 'PATCH', body: payload }),
+    departments: () => request<HospitalDepartment[]>('/hospital-admin/departments'),
+    createDepartment: (payload: ApiPayload) =>
+      request<HospitalDepartment>('/hospital-admin/departments', { method: 'POST', body: payload }),
+    joinRequests: () => request<HospitalJoinRequest[]>('/hospital-admin/join-requests'),
+    decideJoinRequest: (id: string, action: 'approve' | 'reject', reason?: string) =>
+      request<{ ok: boolean }>(`/hospital-admin/join-requests/${id}`, { method: 'PATCH', body: { action, reason } }),
   },
 
   medicines: {
@@ -130,6 +161,14 @@ export const api = {
 
   prescription: {
     get: () => request<{ medicines: PrescriptionMedicine[] }>('/prescription'),
+    recognize: (image: File) => {
+      const body = new FormData();
+      body.append('image', image);
+      return request<PrescriptionOcrResult>('/prescription', {
+        method: 'POST',
+        body,
+      });
+    },
     save: (medicines: PrescriptionMedicine[]) =>
       request<{ medicines: PrescriptionMedicine[] }>('/prescription', { method: 'PUT', body: { medicines } }),
   },

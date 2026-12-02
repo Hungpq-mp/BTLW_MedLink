@@ -50,9 +50,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Điều hướng xong thì cho phép guard hoạt động lại.
   useEffect(() => { loggingOut.current = false; }, [pathname]);
 
+  useEffect(() => {
+    if (ready && user?.mustChangePassword && pathname !== '/auth/change-password') {
+      router.replace('/auth/change-password');
+    }
+  }, [ready, user, pathname, router]);
+
   const handleLogin = useCallback((loggedUser: User) => {
     setUser(loggedUser);
-    router.replace(homeForRole(loggedUser.role));
+    router.replace(loggedUser.mustChangePassword ? '/auth/change-password' : homeForRole(loggedUser.role));
   }, [router]);
 
   const logout = useCallback(async () => {
@@ -63,7 +69,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   const goAuth = useCallback(() => {
-    if (user?.role === 'staff' || user?.role === 'admin') {
+    if (user?.role === 'staff' || user?.role === 'admin'
+      || user?.role === 'super_admin' || user?.role === 'hospital_admin'
+      || user?.role === 'department_admin') {
       router.push(homeForRole(user.role));
       return;
     }
@@ -91,12 +99,16 @@ export function useAuth(): AuthContextValue {
 export function useRoleGuard(role: UserRole): User | null {
   const { user, ready, loggingOut } = useAuth();
   const router = useRouter();
+  const hasRequiredRole = user?.role === role
+    || (role === 'admin' && user?.role === 'super_admin');
 
   useEffect(() => {
     if (!ready || loggingOut.current) return;
     if (!user) router.replace('/auth');
-    else if (user.role !== role) router.replace(homeForRole(user.role));
+    else if (!(user.role === role || (role === 'admin' && user.role === 'super_admin'))) {
+      router.replace(homeForRole(user.role));
+    }
   }, [ready, user, role, router, loggingOut]);
 
-  return ready && user?.role === role ? user : null;
+  return ready && hasRequiredRole ? user : null;
 }

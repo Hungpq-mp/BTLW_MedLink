@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS core.region (
 
 CREATE TABLE IF NOT EXISTS core.app_user (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  phone_e164 text UNIQUE CHECK (phone_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  phone_e164 text UNIQUE CHECK (phone_e164 ~ '^[+][1-9][0-9]{7,14}$'),
   phone_verified_at timestamptz,
   display_name text,
   email text,
@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS core.app_user (
   workplace text,
   bio text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','deleted')),
+  must_change_password boolean NOT NULL DEFAULT false,
   last_seen_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -87,6 +88,7 @@ ALTER TABLE core.app_user ADD COLUMN IF NOT EXISTS auth_user_id text;
 ALTER TABLE core.app_user ADD COLUMN IF NOT EXISTS address_text text;
 ALTER TABLE core.app_user ADD COLUMN IF NOT EXISTS workplace text;
 ALTER TABLE core.app_user ADD COLUMN IF NOT EXISTS bio text;
+ALTER TABLE core.app_user ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false;
 ALTER TABLE core.app_user DROP CONSTRAINT IF EXISTS app_user_status_check;
 ALTER TABLE core.app_user
   ADD CONSTRAINT app_user_status_check CHECK (status IN ('active','pending','suspended','deleted'));
@@ -217,6 +219,84 @@ CREATE TABLE IF NOT EXISTS core.organization (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Danh mục khoa/phòng nội bộ của tổ chức y tế.
+CREATE TABLE IF NOT EXISTS core.hospital_department (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id uuid NOT NULL REFERENCES core.organization(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  code text,
+  description text,
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (hospital_id, name),
+  UNIQUE (hospital_id, code)
+);
+
+-- Yêu cầu đăng ký tổ chức; chưa tạo tài khoản hoạt động khi đang pending.
+CREATE TABLE IF NOT EXISTS core.hospital_application (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference_code text NOT NULL UNIQUE,
+  hospital_name text NOT NULL,
+  license_no text,
+  address_text text,
+  phone text,
+  contact_email text NOT NULL,
+  representative_name text NOT NULL,
+  representative_phone text,
+  requested_username text NOT NULL,
+  evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected','cancelled')),
+  hospital_id uuid REFERENCES core.organization(id),
+  representative_user_id uuid REFERENCES core.app_user(id),
+  rejection_reason text,
+  reviewed_by uuid REFERENCES core.app_user(id),
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_hospital_application_username_lower
+  ON core.hospital_application (lower(requested_username))
+  WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS ix_hospital_application_status
+  ON core.hospital_application(status, created_at DESC);
+
+-- Lời mời tham gia bệnh viện. Token thô không được lưu trong DB.
+CREATE TABLE IF NOT EXISTS core.hospital_invitation (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id uuid NOT NULL REFERENCES core.organization(id) ON DELETE CASCADE,
+  email text NOT NULL,
+  department_id uuid REFERENCES core.hospital_department(id),
+  role_code text NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  used_at timestamptz,
+  revoked_at timestamptz,
+  invited_by uuid REFERENCES core.app_user(id),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Yêu cầu nhân viên tự tham gia một bệnh viện.
+CREATE TABLE IF NOT EXISTS core.hospital_membership_application (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id uuid NOT NULL REFERENCES core.organization(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES core.app_user(id) ON DELETE CASCADE,
+  department_id uuid REFERENCES core.hospital_department(id),
+  position text,
+  license_no text,
+  note text,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected','cancelled')),
+  reviewed_by uuid REFERENCES core.app_user(id),
+  rejection_reason text,
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (hospital_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS core.org_member (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   org_id uuid NOT NULL REFERENCES core.organization(id) ON DELETE CASCADE,
@@ -228,6 +308,17 @@ CREATE TABLE IF NOT EXISTS core.org_member (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (org_id, user_id, role)
 );
+
+ALTER TABLE core.org_member ADD COLUMN IF NOT EXISTS department_id uuid REFERENCES core.hospital_department(id);
+ALTER TABLE core.org_member ADD COLUMN IF NOT EXISTS position text;
+ALTER TABLE core.org_member ADD COLUMN IF NOT EXISTS revoked_at timestamptz;
+ALTER TABLE core.org_member ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE core.org_member DROP CONSTRAINT IF EXISTS org_member_role_check;
+ALTER TABLE core.org_member
+  ADD CONSTRAINT org_member_role_check CHECK (role IN (
+    'owner','pharmacist','sales','accountant','admin','hospital_staff','aed_manager','trainer',
+    'hospital_admin','department_admin','doctor','nurse','staff'
+  ));
 
 CREATE TABLE IF NOT EXISTS core.consent (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -869,7 +960,7 @@ CREATE TABLE IF NOT EXISTS emergency.contact (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES core.app_user(id) ON DELETE CASCADE,
   name text NOT NULL,
-  phone_e164 text NOT NULL CHECK (phone_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+  phone_e164 text NOT NULL CHECK (phone_e164 ~ '^[+][1-9][0-9]{7,14}$'),
   relation text,
   priority smallint NOT NULL DEFAULT 1 CHECK (priority BETWEEN 1 AND 5),
   consent_status text NOT NULL DEFAULT 'pending' CHECK (consent_status IN ('pending','accepted','declined')),
@@ -1490,6 +1581,13 @@ $$;
 
 INSERT INTO core.system_role (code, name_vi, description) VALUES
   ('super_admin',       'Quản trị hệ thống tối cao',      'Toàn quyền cấu hình, quản lý người dùng, tổ chức, feature_flag và phân quyền'),
+  ('hospital_admin',    'Quản trị bệnh viện',             'Quản lý nhân sự, khoa/phòng và phân quyền trong một bệnh viện'),
+  ('department_admin',  'Quản trị khoa/phòng',            'Quản lý nhân sự và nghiệp vụ trong khoa/phòng được giao'),
+  ('doctor',            'Bác sĩ',                         'Vai trò nghiệp vụ bác sĩ trong phạm vi tổ chức'),
+  ('nurse',             'Điều dưỡng',                     'Vai trò nghiệp vụ điều dưỡng trong phạm vi tổ chức'),
+  ('pharmacist',        'Dược sĩ',                        'Vai trò nghiệp vụ dược sĩ trong phạm vi tổ chức'),
+  ('staff',             'Nhân viên',                      'Vai trò nhân viên thông thường trong phạm vi tổ chức'),
+  ('patient',           'Bệnh nhân',                      'Vai trò người bệnh, độc lập với quản lý nhân sự'),
   ('ops_admin',         'Quản trị vận hành & đối tác',    'Duyệt tổ chức/nhà thuốc/AED, giám sát tích hợp outbox, xử lý sự cố vận hành'),
   ('medical_reviewer',  'Hội đồng chuyên môn y tế',       'Duyệt phiên bản kịch bản sơ cứu, xác minh người trợ giúp tầng A/B, cơ sở y tế'),
   ('content_moderator', 'Kiểm duyệt nội dung & chia sẻ',  'Duyệt tin chia sẻ thuốc không kê đơn, xử lý báo cáo vi phạm, tác vụ kiểm duyệt AI')

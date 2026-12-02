@@ -191,6 +191,106 @@
   overflow-wrap: anywhere;
 }
 
+.markdown {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p {
+  margin: 0 0 8px;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  margin: 11px 0 5px;
+  color: #173e42;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.markdown h1 {
+  font-size: 15px;
+}
+
+.markdown h2 {
+  font-size: 14px;
+}
+
+.markdown h3,
+.markdown h4 {
+  font-size: 13px;
+}
+
+.markdown ul,
+.markdown ol {
+  margin: 0 0 8px;
+  padding-left: 19px;
+}
+
+.markdown li {
+  margin: 3px 0;
+}
+
+.markdown strong {
+  color: #173e42;
+}
+
+.markdown blockquote {
+  margin: 8px 0;
+  padding-left: 9px;
+  border-left: 2px solid #a9cbbd;
+  color: #536b62;
+}
+
+.markdown code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #eaf1ed;
+  font-size: .92em;
+}
+
+.tableWrap {
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.markdown table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  text-align: left;
+}
+
+.markdown th,
+.markdown td {
+  min-width: 76px;
+  padding: 6px 8px;
+  border: 1px solid #dfe9e4;
+  vertical-align: top;
+}
+
+.markdown th {
+  background: #eaf5f1;
+  color: #173e42;
+  font-weight: 700;
+}
+
 .assistantMessage {
   align-self: flex-start;
   border: 1px solid #e7efeb;

@@ -1,4 +1,13 @@
-export type UserRole = 'admin' | 'staff' | 'patient';
+export type UserRole =
+  | 'super_admin'
+  | 'hospital_admin'
+  | 'department_admin'
+  | 'doctor'
+  | 'nurse'
+  | 'pharmacist'
+  | 'staff'
+  | 'patient'
+  | 'admin';
 export type UserStatus = 'active' | 'pending' | 'suspended';
 export type MedicineStatus = 'available' | 'pending' | 'reserved';
 export type RequestStatus = 'pending' | 'accepted' | 'declined';
@@ -9,6 +18,7 @@ export interface User {
   id: string;
   role: UserRole;
   status: UserStatus;
+  mustChangePassword?: boolean;
   username: string;
   name: string;
   phone?: string | null;
@@ -20,6 +30,44 @@ export interface User {
   hospital?: string | null;
   license?: string | null;
   bio?: string | null;
+}
+
+export interface HospitalMember {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  status: UserStatus;
+  role: string;
+  position: string | null;
+  department_id: string | null;
+  active: boolean;
+  license_no: string | null;
+  department_name: string | null;
+}
+
+export interface HospitalDepartment {
+  id: string;
+  name: string;
+  code: string | null;
+  description: string | null;
+  active: boolean;
+  createdAt?: string;
+}
+
+export interface HospitalJoinRequest {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  position: string | null;
+  licenseNo: string | null;
+  note: string | null;
+  createdAt: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  userId: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
 }
 
 export interface Medicine {
@@ -53,6 +101,11 @@ export interface PrescriptionMedicine {
   quantity: number;
   unit: string;
   prescriptionRequired: boolean;
+}
+
+export interface PrescriptionOcrResult {
+  items: PrescriptionMedicine[];
+  rawText: string;
 }
 
 export interface ShareRequest {

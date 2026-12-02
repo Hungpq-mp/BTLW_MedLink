@@ -95,6 +95,174 @@ async function seed(client: pg.PoolClient) {
       );
     }
 
+    if (process.env.SEED_TEST_ACCOUNTS === 'true') {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('SEED_TEST_ACCOUNTS must not be enabled in production.');
+      }
+      const initialPassword = process.env.HOSPITAL_INITIAL_PASSWORD;
+      if (!initialPassword || initialPassword.length < 8) {
+        throw new Error('Set HOSPITAL_INITIAL_PASSWORD to at least 8 characters to seed test accounts.');
+      }
+
+      const hospitalId = '30000000-0000-4000-8000-000000000101';
+      const hospitalAdminId = '20000000-0000-4000-8000-000000000101';
+      const staffId = '20000000-0000-4000-8000-000000000102';
+      const patientId = '20000000-0000-4000-8000-000000000103';
+      const passwordHash = await bcrypt.hash(initialPassword, 10);
+
+      await client.query(
+        `INSERT INTO core.organization (id, name, type, address_text, phone, status, verified_at)
+         VALUES ($1, 'Bệnh viện MedLink kiểm thử', 'hospital', 'Hà Nội', '+84901110001', 'active', now())
+         ON CONFLICT (id) DO NOTHING`,
+        [hospitalId],
+      );
+      await client.query(
+        `INSERT INTO core.app_user (
+           id, phone_e164, display_name, email, workplace, status, must_change_password
+         ) VALUES
+           ($1, '+84901110001', 'Quản trị Bệnh viện Test', 'hospital.test@example.test',
+            'Bệnh viện MedLink kiểm thử', 'active', true),
+           ($2, '+84901110002', 'Nhân viên Test', 'staff.test@example.test',
+            'Bệnh viện MedLink kiểm thử', 'active', true),
+           ($3, '+84901110003', 'Bệnh nhân Test', 'patient.test@example.test',
+            NULL, 'active', false)
+         ON CONFLICT (id) DO NOTHING`,
+        [hospitalAdminId, staffId, patientId],
+      );
+
+      const testAccounts = [
+        { id: hospitalAdminId, username: 'hospital_test' },
+        { id: staffId, username: 'staff_test' },
+        { id: patientId, username: 'patient_test' },
+      ];
+      for (const account of testAccounts) {
+        await client.query(
+          `INSERT INTO core.auth_identity (user_id, username, password_hash)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (user_id) DO NOTHING`,
+          [account.id, account.username, passwordHash],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO core.org_member (id, org_id, user_id, role, active)
+         VALUES
+           ('31000000-0000-4000-8000-000000000101', $1, $2, 'hospital_admin', true),
+           ('31000000-0000-4000-8000-000000000102', $1, $3, 'staff', true)
+         ON CONFLICT (id) DO NOTHING`,
+        [hospitalId, hospitalAdminId, staffId],
+      );
+      await client.query(
+        `INSERT INTO core.user_role (user_id, role_code, granted_by)
+         VALUES
+           ($1, 'hospital_admin', $1),
+           ($2, 'staff', $1),
+           ($3, 'patient', $3)
+         ON CONFLICT (user_id, role_code) DO NOTHING`,
+        [hospitalAdminId, staffId, patientId],
+      );
+
+      const departmentIds = {
+        outpatient: '32000000-0000-4000-8000-000000000101',
+        pharmacy: '32000000-0000-4000-8000-000000000102',
+        nursing: '32000000-0000-4000-8000-000000000103',
+      };
+      await client.query(
+        `INSERT INTO core.hospital_department (id, hospital_id, name, code, description)
+         VALUES
+           ($1, $4, 'Khoa Khám bệnh (test)', 'TEST-KKB', 'Khoa mẫu dùng để kiểm thử.'),
+           ($2, $4, 'Khoa Dược (test)', 'TEST-KD', 'Khoa mẫu dùng để kiểm thử.'),
+           ($3, $4, 'Điều dưỡng (test)', 'TEST-DD', 'Khoa mẫu dùng để kiểm thử.')
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          departmentIds.outpatient,
+          departmentIds.pharmacy,
+          departmentIds.nursing,
+          hospitalId,
+        ],
+      );
+      await client.query(
+        `UPDATE core.org_member
+         SET department_id = COALESCE(department_id, $1),
+             position = COALESCE(position, 'Nhân viên tiếp nhận (test)'),
+             license_no = COALESCE(license_no, 'TEST-STAFF-001')
+         WHERE org_id = $2 AND user_id = $3 AND role = 'staff'`,
+        [departmentIds.outpatient, hospitalId, staffId],
+      );
+
+      const membershipApplicants = [
+        {
+          id: '20000000-0000-4000-8000-000000000104',
+          phone: '+84901110004',
+          name: 'Điều dưỡng chờ duyệt (test)',
+          email: 'nurse.pending@example.test',
+          username: 'nurse_join_test',
+          departmentId: departmentIds.nursing,
+          position: 'Điều dưỡng',
+          license: 'TEST-NURSE-001',
+          note: 'Yêu cầu tham gia mẫu để thử luồng duyệt.',
+        },
+        {
+          id: '20000000-0000-4000-8000-000000000105',
+          phone: '+84901110005',
+          name: 'Dược sĩ chờ duyệt (test)',
+          email: 'pharmacist.pending@example.test',
+          username: 'pharmacist_join_test',
+          departmentId: departmentIds.pharmacy,
+          position: 'Dược sĩ',
+          license: 'TEST-PHARMACIST-001',
+          note: 'Yêu cầu tham gia mẫu để thử luồng từ chối.',
+        },
+      ];
+      for (const applicant of membershipApplicants) {
+        await client.query(
+          `INSERT INTO core.app_user (
+             id, phone_e164, display_name, email, workplace, status
+           ) VALUES ($1,$2,$3,$4,'Bệnh viện MedLink kiểm thử','pending')
+           ON CONFLICT (id) DO NOTHING`,
+          [applicant.id, applicant.phone, applicant.name, applicant.email],
+        );
+        await client.query(
+          `INSERT INTO core.auth_identity (user_id, username, password_hash)
+           VALUES ($1,$2,$3)
+           ON CONFLICT (user_id) DO NOTHING`,
+          [applicant.id, applicant.username, passwordHash],
+        );
+        await client.query(
+          `INSERT INTO core.hospital_membership_application (
+             hospital_id, user_id, department_id, position, license_no, note, status
+           ) VALUES ($1,$2,$3,$4,$5,$6,'pending')
+           ON CONFLICT (hospital_id, user_id) DO NOTHING`,
+          [
+            hospitalId,
+            applicant.id,
+            applicant.departmentId,
+            applicant.position,
+            applicant.license,
+            applicant.note,
+          ],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO core.hospital_application (
+           reference_code, hospital_name, license_no, address_text, phone,
+           contact_email, representative_name, representative_phone,
+           requested_username, evidence, status, rejection_reason, reviewed_at
+         ) VALUES
+           ('ML-2026-TEST-PENDING', 'Bệnh viện An Bình (test)', 'TEST-HOSP-001',
+            'Cầu Giấy, Hà Nội', '+84901110006', 'contact.anbinh@example.test',
+            'Nguyễn Minh An (test)', '+84901110007', 'hospital_apply_test',
+            jsonb_build_array('Hồ sơ kiểm thử'), 'pending', NULL, NULL),
+           ('ML-2026-TEST-REJECTED', 'Bệnh viện Minh Tâm (test)', 'TEST-HOSP-002',
+            'Đống Đa, Hà Nội', '+84901110008', 'contact.minhtam@example.test',
+            'Trần Minh Bình (test)', '+84901110009', 'hospital_rejected_test',
+            jsonb_build_array('Hồ sơ kiểm thử'), 'rejected',
+            'Bản ghi mẫu để kiểm thử trạng thái từ chối.', now())
+         ON CONFLICT (reference_code) DO NOTHING`,
+      );
+    }
+
     await client.query(`
       INSERT INTO core.organization (
         id, name, type, address_text, region_id, phone, status, verified_at, verified_by
@@ -309,6 +477,166 @@ async function seed(client: pg.PoolClient) {
         WHERE existing.ref_type = 'demo_seed' AND existing.ref_id = v.batch_id
       )
     `);
+
+    if (process.env.SEED_TEST_ACCOUNTS === 'true') {
+      const hospitalId = '30000000-0000-4000-8000-000000000101';
+      const hospitalAdminId = '20000000-0000-4000-8000-000000000101';
+      const staffId = '20000000-0000-4000-8000-000000000102';
+      const patientId = '20000000-0000-4000-8000-000000000103';
+      const hospitalPharmacyId = '40000000-0000-4000-8000-000000000101';
+
+      await client.query(
+        `INSERT INTO pharmacy.pharmacy (
+           id, org_id, name, license_no, gpp_certified, responsible_person_name,
+           responsible_license_no, address_text, region_id, location, opening_hours,
+           phone, status, verified_at, verified_by, drug_db_code
+         ) VALUES (
+           $1, $2, 'Kho thuốc Bệnh viện MedLink kiểm thử', 'TEST-HOSPITAL-PHARM-001',
+           true, 'Nhân viên Test', 'TEST-STAFF-001', 'Cầu Giấy, Hà Nội',
+           '10000000-0000-4000-8000-000000000003',
+           ST_SetSRID(ST_MakePoint(105.8002, 21.0285), 4326)::geography,
+           '{"mon_sun":"07:00-22:00"}'::jsonb, '+84901110001', 'active', now(), $3,
+           'TEST-HOSPITAL-PHARM-001'
+         )
+         ON CONFLICT (id) DO NOTHING`,
+        [hospitalPharmacyId, hospitalId, hospitalAdminId],
+      );
+
+      await client.query(`
+        INSERT INTO pharmacy.product (
+          id, pharmacy_id, drug_id, sku, name, category, base_unit,
+          allow_loose_sale, min_stock_base, active
+        )
+        VALUES
+          ('70000000-0000-4000-8000-000000000101', '40000000-0000-4000-8000-000000000101', '60000000-0000-4000-8000-000000000001', 'TEST-HOSP-PCM', 'Paracetamol 500 mg', 'drug', 'vien', true, 100, true),
+          ('70000000-0000-4000-8000-000000000102', '40000000-0000-4000-8000-000000000101', '60000000-0000-4000-8000-000000000002', 'TEST-HOSP-AMX', 'Amoxicillin 500 mg', 'drug', 'vien', false, 100, true),
+          ('70000000-0000-4000-8000-000000000103', '40000000-0000-4000-8000-000000000101', '60000000-0000-4000-8000-000000000003', 'TEST-HOSP-NS', 'Natri clorid 0,9%', 'drug', 'chai', false, 10, true),
+          ('70000000-0000-4000-8000-000000000104', '40000000-0000-4000-8000-000000000101', '60000000-0000-4000-8000-000000000004', 'TEST-HOSP-OME', 'Omeprazol 20 mg', 'drug', 'vien', true, 50, true)
+        ON CONFLICT (id) DO NOTHING
+      `);
+
+      await client.query(`
+        INSERT INTO pharmacy.product_unit (
+          id, product_id, code, name, to_base_qty, is_base, sellable, purchasable, sort_order
+        )
+        VALUES
+          ('71000000-0000-4000-8000-000000000101', '70000000-0000-4000-8000-000000000101', 'vien', 'Viên', 1, true, true, true, 0),
+          ('71000000-0000-4000-8000-000000000102', '70000000-0000-4000-8000-000000000102', 'vien', 'Viên', 1, true, true, true, 0),
+          ('71000000-0000-4000-8000-000000000103', '70000000-0000-4000-8000-000000000103', 'chai', 'Chai', 1, true, true, true, 0),
+          ('71000000-0000-4000-8000-000000000104', '70000000-0000-4000-8000-000000000104', 'vien', 'Viên', 1, true, true, true, 0)
+        ON CONFLICT (id) DO NOTHING
+      `);
+
+      await client.query(`
+        INSERT INTO pharmacy.batch (id, product_id, batch_no, manufacture_date, expiry_date)
+        VALUES
+          ('80000000-0000-4000-8000-000000000101', '70000000-0000-4000-8000-000000000101', 'TEST-HOSP-PCM-01', '2026-01-15', '2027-01-15'),
+          ('80000000-0000-4000-8000-000000000102', '70000000-0000-4000-8000-000000000102', 'TEST-HOSP-AMX-01', '2026-02-01', '2027-08-01'),
+          ('80000000-0000-4000-8000-000000000103', '70000000-0000-4000-8000-000000000103', 'TEST-HOSP-NS-01', '2026-03-01', '2027-03-01'),
+          ('80000000-0000-4000-8000-000000000104', '70000000-0000-4000-8000-000000000104', 'TEST-HOSP-OME-01', '2026-05-01', '2028-05-01')
+        ON CONFLICT (id) DO NOTHING
+      `);
+
+      await client.query(`
+        INSERT INTO pharmacy.price (product_id, unit_id, price_vnd, valid_from, created_by)
+        VALUES
+          ('70000000-0000-4000-8000-000000000101', '71000000-0000-4000-8000-000000000101', 300, '2026-01-01 00:00:00+07', '20000000-0000-4000-8000-000000000102'),
+          ('70000000-0000-4000-8000-000000000102', '71000000-0000-4000-8000-000000000102', 1500, '2026-01-01 00:00:00+07', '20000000-0000-4000-8000-000000000102'),
+          ('70000000-0000-4000-8000-000000000103', '71000000-0000-4000-8000-000000000103', 18000, '2026-01-01 00:00:00+07', '20000000-0000-4000-8000-000000000102'),
+          ('70000000-0000-4000-8000-000000000104', '71000000-0000-4000-8000-000000000104', 1200, '2026-01-01 00:00:00+07', '20000000-0000-4000-8000-000000000102')
+        ON CONFLICT (unit_id, valid_from) DO NOTHING
+      `);
+
+      await client.query(`
+        INSERT INTO pharmacy.stock_movement (
+          pharmacy_id, product_id, batch_id, movement_type, qty_base_delta,
+          ref_type, ref_id, reason, created_by
+        )
+        SELECT v.pharmacy_id, v.product_id, v.batch_id, 'receipt', v.qty_base,
+               'hospital_test_seed', v.batch_id, 'Tồn kho bệnh viện kiểm thử', v.created_by
+        FROM (VALUES
+          ('40000000-0000-4000-8000-000000000101'::uuid, '70000000-0000-4000-8000-000000000101'::uuid, '80000000-0000-4000-8000-000000000101'::uuid, 120, '20000000-0000-4000-8000-000000000102'::uuid),
+          ('40000000-0000-4000-8000-000000000101'::uuid, '70000000-0000-4000-8000-000000000102'::uuid, '80000000-0000-4000-8000-000000000102'::uuid, 80, '20000000-0000-4000-8000-000000000102'::uuid),
+          ('40000000-0000-4000-8000-000000000101'::uuid, '70000000-0000-4000-8000-000000000103'::uuid, '80000000-0000-4000-8000-000000000103'::uuid, 8, '20000000-0000-4000-8000-000000000102'::uuid),
+          ('40000000-0000-4000-8000-000000000101'::uuid, '70000000-0000-4000-8000-000000000104'::uuid, '80000000-0000-4000-8000-000000000104'::uuid, 90, '20000000-0000-4000-8000-000000000102'::uuid)
+        ) AS v(pharmacy_id, product_id, batch_id, qty_base, created_by)
+        WHERE NOT EXISTS (
+          SELECT 1
+          FROM pharmacy.stock_movement existing
+          WHERE existing.ref_type = 'hospital_test_seed' AND existing.ref_id = v.batch_id
+        )
+      `);
+
+      await client.query(
+        `INSERT INTO sharing.listing (
+           id, owner_user_id, drug_id, drug_name, strength, dosage_form,
+           quantity_base, unit, batch_no, expiry_date, original_packaging,
+           opened, notes, approx_location, handover_pharmacy_id, status
+         )
+         VALUES
+           ('90000000-0000-4000-8000-000000000101', $1, '60000000-0000-4000-8000-000000000001', 'Paracetamol', '500 mg', 'Viên nén', 30, 'viên', 'TEST-DONATE-PCM-01', '2027-12-15', true, false, 'Nguồn thuốc tặng mẫu để kiểm thử luồng chia sẻ.', ST_SetSRID(ST_MakePoint(105.8002, 21.0285), 4326)::geography, $2, 'approved'),
+           ('90000000-0000-4000-8000-000000000102', $1, '60000000-0000-4000-8000-000000000004', 'Omeprazol', '20 mg', 'Viên nang', 20, 'viên', 'TEST-DONATE-OME-01', '2028-04-30', true, false, 'Nguồn thuốc tặng mẫu để kiểm thử luồng chia sẻ.', ST_SetSRID(ST_MakePoint(105.8002, 21.0285), 4326)::geography, $2, 'approved')
+         ON CONFLICT (id) DO NOTHING`,
+        [staffId, hospitalPharmacyId],
+      );
+
+      await client.query(
+        `INSERT INTO sharing.request (id, listing_id, requester_user_id, quantity_base, message, status)
+         VALUES
+           ('91000000-0000-4000-8000-000000000101', '90000000-0000-4000-8000-000000000101', $1, 8, 'Yêu cầu mẫu: cần 8 viên Paracetamol.', 'pending'),
+           ('91000000-0000-4000-8000-000000000102', '90000000-0000-4000-8000-000000000102', $1, 5, 'Yêu cầu mẫu: cần 5 viên Omeprazol.', 'pending')
+         ON CONFLICT (listing_id, requester_user_id) DO NOTHING`,
+        [patientId],
+      );
+
+      await client.query(
+        `INSERT INTO emergency.facility (
+           id, org_id, name, level, address_text, region_id, location, phone,
+           emergency_24h, source, verified_at, verified_by, active
+         ) VALUES (
+           '92000000-0000-4000-8000-000000000101', $1,
+           'Bệnh viện MedLink kiểm thử', 'hospital', 'Cầu Giấy, Hà Nội',
+           '10000000-0000-4000-8000-000000000003',
+           ST_SetSRID(ST_MakePoint(105.8002, 21.0285), 4326)::geography,
+           '+84901110001', true, 'hospital_test_seed', now(), $2, true
+         )
+         ON CONFLICT (id) DO NOTHING`,
+        [hospitalId, hospitalAdminId],
+      );
+
+      await client.query(
+        `INSERT INTO emergency.sos_case (
+           id, reporter_user_id, patient_user_id, reported_for, started_via,
+           status, region_id, initial_location, location_accuracy_m, address_text,
+           age_group, conscious, breathing, heavy_bleeding, reason_code,
+           risk_level, risk_source, patient_name, patient_phone, note, hospital_id,
+           assignee_id
+         )
+         VALUES
+           ('93000000-0000-4000-8000-000000000101', $1, $1, 'self', 'app_button',
+            'sent', '10000000-0000-4000-8000-000000000003',
+            ST_SetSRID(ST_MakePoint(105.8050, 21.0300), 4326)::geography, 15,
+            'Cầu Giấy, Hà Nội', 'adult', 'yes', 'yes', 'no', 'chest_pain',
+            'yellow', 'dispatcher', 'Người bệnh Test 01', '+84901110003',
+            'Ca SOS mẫu cần điều phối hỗ trợ.', '92000000-0000-4000-8000-000000000101', NULL),
+           ('93000000-0000-4000-8000-000000000102', $1, $1, 'self', 'app_button',
+            'acknowledged', '10000000-0000-4000-8000-000000000003',
+            ST_SetSRID(ST_MakePoint(105.7950, 21.0360), 4326)::geography, 20,
+            'Cầu Giấy, Hà Nội', 'adult', 'unknown', 'yes', 'no', 'fall_injury',
+            'red', 'dispatcher', 'Người bệnh Test 02', '+84901110003',
+            'Ca SOS mẫu đã được tiếp nhận, cần hỗ trợ xe cấp cứu.', '92000000-0000-4000-8000-000000000101', $2)
+         ON CONFLICT (id) DO NOTHING`,
+        [patientId, staffId],
+      );
+
+      await client.query(`
+        INSERT INTO emergency.support_request (id, case_id, type, status)
+        VALUES
+          ('94000000-0000-4000-8000-000000000101', '93000000-0000-4000-8000-000000000101', 'escort', 'sent'),
+          ('94000000-0000-4000-8000-000000000102', '93000000-0000-4000-8000-000000000102', 'ambulance_rendezvous', 'acknowledged')
+        ON CONFLICT (id) DO NOTHING
+      `);
+    }
 
     await client.query('COMMIT');
     console.log('Seeded demo records for the core, pharmacy, and emergency schemas.');

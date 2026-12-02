@@ -1,25 +1,27 @@
 import os
 import re
 import io
-import easyocr
-import numpy as np
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from PIL import Image
 import logging
+
+from ocr_engine import PaddleOcrEngine
+from prescription_parser import extract_prescription_items, group_text_detections
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 CORS(app)
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+app.config['MAX_CONTENT_LENGTH'] = MAX_IMAGE_BYTES + 64 * 1024
 
 PORT = int(os.environ.get('OCR_PORT', 5001))
 
-# Khởi tạo EasyOCR reader
-logger.info("Loading EasyOCR model...")
-reader = easyocr.Reader(['vi', 'en'], gpu=False, verbose=False)
-logger.info("EasyOCR model loaded!")
+# Khởi tạo PaddleOCR (PP-OCR, tiếng Việt + Latin/Anh). Cấu hình qua biến môi trường,
+# xem ocr_engine.PaddleOcrEngine.from_env().
+engine = PaddleOcrEngine.from_env()
 
 def extract_amount(text):
     """Trích xuất số tiền từ text"""
@@ -78,23 +80,31 @@ def extract_date(text):
     
     return None
 
+def extract_text_lines(image_bytes):
+    return group_text_detections(engine.read(image_bytes))
+
+def read_uploaded_image():
+    if 'image' not in request.files:
+        return None, (jsonify({'error': 'No image file'}), 400)
+    image_bytes = request.files['image'].read()
+    if not image_bytes:
+        return None, (jsonify({'error': 'Empty image file'}), 400)
+    try:
+        image = Image.open(io.BytesIO(image_bytes))
+        image.verify()
+    except Exception:
+        return None, (jsonify({'error': 'Invalid image file'}), 400)
+    return image_bytes, None
+
 @app.route('/ocr', methods=['POST'])
 def ocr_receipt():
     try:
-        if 'image' not in request.files:
-            return jsonify({'error': 'No image file'}), 400
+        image_bytes, error_response = read_uploaded_image()
+        if error_response:
+            return error_response
         
-        file = request.files['image']
-        
-        # Đọc ảnh và xử lý
-        image_bytes = file.read()
-        image = Image.open(io.BytesIO(image_bytes))
-        
-        # EasyOCR xử lý trực tiếp
-        result = reader.readtext(image_bytes, detail=0, paragraph=False)
-        
-        full_text = ' '.join(result)
-        lines = [line.strip() for line in full_text.split('\n') if line.strip()]
+        lines = extract_text_lines(image_bytes)
+        full_text = ' '.join(lines)
         
         amount = extract_amount(full_text)
         store_name = extract_store_name(full_text, lines)
@@ -114,9 +124,29 @@ def ocr_receipt():
         logger.error(f"OCR error: {str(e)}")
         return jsonify({'error': str(e)}), 500
 
+@app.route('/ocr/prescription', methods=['POST'])
+def ocr_prescription():
+    try:
+        image_bytes, error_response = read_uploaded_image()
+        if error_response:
+            return error_response
+
+        lines = extract_text_lines(image_bytes)
+        raw_text = '\n'.join(lines)
+        items = extract_prescription_items(lines)
+        logger.info("Prescription OCR recognized %d candidate medicines", len(items))
+        return jsonify({
+            'success': True,
+            'items': items,
+            'rawText': raw_text[:4000],
+        })
+    except Exception as e:
+        logger.error(f"Prescription OCR error: {str(e)}")
+        return jsonify({'error': 'Không thể nhận dạng ảnh đơn thuốc.'}), 500
+
 @app.route('/health', methods=['GET'])
 def health_check():
-    return jsonify({'status': 'ok', 'model_loaded': True})
+    return jsonify({'status': 'ok', 'model_loaded': True, 'engine': 'paddleocr'})
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=PORT)

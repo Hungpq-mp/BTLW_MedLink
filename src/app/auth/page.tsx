@@ -9,7 +9,15 @@ import { homeForRole } from '@/lib/routes';
 export default function Page() {
   const router = useRouter();
   const { user, ready, authMode, setAuthMode, handleLogin } = useAuth();
-  const redirectTo = ready && (user?.role === 'staff' || user?.role === 'admin') ? homeForRole(user.role) : null;
+  const redirectTo = ready && user?.mustChangePassword
+    ? '/auth/change-password'
+    : ready && (
+    user?.role === 'staff'
+    || user?.role === 'admin'
+    || user?.role === 'super_admin'
+    || user?.role === 'hospital_admin'
+    || user?.role === 'department_admin'
+  ) ? homeForRole(user.role) : null;
 
   useEffect(() => {
     if (redirectTo) router.replace(redirectTo);

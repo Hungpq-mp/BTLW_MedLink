@@ -9,6 +9,7 @@ import { Field, Logo } from '@/components/CommonUI';
 
 interface ContactAdminPageProps {
   back: () => void;
+  registerHospital: () => void;
 }
 
 interface StaffApplicationForm {
@@ -23,7 +24,7 @@ interface StaffApplicationForm {
 
 type StaffApplicationField = keyof StaffApplicationForm;
 
-export default function ContactAdminPage({ back }: ContactAdminPageProps) {
+export default function ContactAdminPage({ back, registerHospital }: ContactAdminPageProps) {
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -65,12 +66,15 @@ export default function ContactAdminPage({ back }: ContactAdminPageProps) {
         <div className="contact-intro">
           <div className="eyebrow">DÀNH CHO ĐƠN VỊ CHUYÊN MÔN</div>
           <h1>Kết nối cùng<br /><em>mạng lưới MedLink.</em></h1>
-          <p>Tài khoản bác sĩ, dược sĩ và bệnh viện cần được xác minh. Hãy để lại thông tin, đội ngũ quản trị sẽ xét duyệt và gửi liên kết kích hoạt qua email.</p>
+          <p>Bác sĩ, dược sĩ và nhân viên y tế có thể gửi yêu cầu tham gia bệnh viện. Đại diện bệnh viện đăng ký tổ chức riêng để được quản trị viên xét duyệt.</p>
           <div className="contact-benefits">
             <span><ShieldCheck /> Xác minh chuyên môn</span>
             <span><Building2 /> Kết nối đơn vị y tế</span>
             <span><Users /> Hỗ trợ thiết lập tài khoản</span>
           </div>
+          <button className="btn btn-outline" type="button" onClick={registerHospital}>
+            Đăng ký dành cho bệnh viện <ArrowRight size={16} />
+          </button>
         </div>
         <div className="contact-card">
           <div className="card-heading">
@@ -85,14 +89,14 @@ export default function ContactAdminPage({ back }: ContactAdminPageProps) {
             <div className="success-state">
               <CheckCircle2 size={38} />
               <h3>Đã ghi nhận yêu cầu!</h3>
-              <p>{resultMsg} Sau khi quản trị viên duyệt, hệ thống sẽ gửi liên kết đặt mật khẩu vào email {data.email}.</p>
+              <p>{resultMsg} Sau khi bệnh viện duyệt yêu cầu, quản trị viên sẽ cung cấp mật khẩu ban đầu. Hệ thống yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên.</p>
               <button className="btn btn-outline" onClick={back}>Quay lại đăng nhập</button>
             </div>
           ) : (
             <form onSubmit={submit}>
               <Field label="Họ và tên" value={data.name} onChange={v => upd('name', v)} required placeholder="Họ tên của bạn" hint="Tên người đại diện liên hệ." />
               <div className="form-two">
-                <Field label="Vai trò chuyên môn" as="select" options={['Bác sĩ', 'Dược sĩ', 'Bệnh viện / Cơ sở y tế']} value={data.role} onChange={v => upd('role', v)} required hint="Chọn nhóm tài khoản bạn muốn đăng ký." />
+                <Field label="Vai trò chuyên môn" as="select" options={['Bác sĩ', 'Dược sĩ', 'Nhân viên bệnh viện / Cơ sở y tế']} value={data.role} onChange={v => upd('role', v)} required hint="Chọn nhóm tài khoản bạn muốn đăng ký." />
                 <Field label="Mã chứng chỉ hành nghề" value={data.license} onChange={v => upd('license', v)} placeholder="Ví dụ: HN-DS-02481" hint="Không bắt buộc, giúp duyệt nhanh hơn." icon={BadgeCheck} />
               </div>
               <Field label="Đơn vị công tác" value={data.unit} onChange={v => upd('unit', v)} required placeholder="Tên bệnh viện / nhà thuốc / cơ sở y tế" hint="Ghi rõ tên đơn vị công tác." />

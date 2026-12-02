@@ -22,7 +22,7 @@ export const GET = authed(['staff', 'admin', 'patient'], async (req, { user }) =
     const rows = await query(`${MEDICINE_SQL} ${AVAILABLE_MEDICINES_FILTER} ORDER BY m.name`);
     return NextResponse.json(rows.rows);
   }
-  if (user.role === 'admin') {
+  if (user.role === 'admin' || user.role === 'super_admin') {
     const rows = await query(`${MEDICINE_SQL} ORDER BY m.created_at DESC`);
     return NextResponse.json(rows.rows);
   }
@@ -116,7 +116,7 @@ export const POST = authed(['staff', 'admin', 'patient'], async (req, { user }) 
     if (requestedPharmacyId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedPharmacyId)) {
       throw new HttpError(400, 'Mã nhà thuốc không hợp lệ.');
     }
-    const pharmacy = user.role === 'admin'
+    const pharmacy = user.role === 'admin' || user.role === 'super_admin'
       ? await client.query<{ id: string }>(
           `SELECT ph.id
            FROM pharmacy.pharmacy ph
