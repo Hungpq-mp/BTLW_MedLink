@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { homeForRole } from '@/lib/routes';
+import { homeForRole, isStaffRole } from '@/lib/routes';
 import type { AuthMode, User, UserRole } from '@/types';
 
 interface AuthContextValue {
@@ -69,7 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   const goAuth = useCallback(() => {
-    if (user?.role === 'staff' || user?.role === 'admin'
+    if ((user && isStaffRole(user.role)) || user?.role === 'admin'
       || user?.role === 'super_admin' || user?.role === 'hospital_admin'
       || user?.role === 'department_admin') {
       router.push(homeForRole(user.role));
@@ -100,15 +100,16 @@ export function useRoleGuard(role: UserRole): User | null {
   const { user, ready, loggingOut } = useAuth();
   const router = useRouter();
   const hasRequiredRole = user?.role === role
+    || (role === 'staff' && user !== null && isStaffRole(user.role))
     || (role === 'admin' && user?.role === 'super_admin');
 
   useEffect(() => {
     if (!ready || loggingOut.current) return;
     if (!user) router.replace('/auth');
-    else if (!(user.role === role || (role === 'admin' && user.role === 'super_admin'))) {
+    else if (!hasRequiredRole) {
       router.replace(homeForRole(user.role));
     }
-  }, [ready, user, role, router, loggingOut]);
+  }, [ready, user, role, router, loggingOut, hasRequiredRole]);
 
   return ready && hasRequiredRole ? user : null;
 }

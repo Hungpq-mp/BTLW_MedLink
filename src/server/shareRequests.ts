@@ -184,16 +184,16 @@ export async function transitionRequest(
     }
 
     if (status === 'accepted' && row.status !== 'confirmed') {
-      const stock = await client.query<{ qty_base: number; expiry_date: string }>(
-        `SELECT s.qty_base, b.expiry_date
+      const stock = await client.query<{ qty_base: number }>(
+        `SELECT s.qty_base
          FROM pharmacy.stock s
          JOIN pharmacy.batch b ON b.id = s.batch_id
-         WHERE s.product_id = $1 AND s.pharmacy_id = $2 AND s.qty_base > 0
+         WHERE s.product_id = $1 AND s.pharmacy_id = $2
+           AND b.expiry_date >= current_date AND s.qty_base > 0
          FOR UPDATE OF s`,
         [row.product_id, row.pharmacy_id],
       );
       const quantityAvailable = stock.rows
-        .filter((stockRow) => stockRow.expiry_date >= new Date().toISOString().slice(0, 10))
         .reduce((sum, stockRow) => sum + stockRow.qty_base, 0);
       const reservations = await client.query<{ quantity: number }>(
         `SELECT COALESCE(SUM(qty_base), 0)::integer AS quantity

@@ -228,7 +228,7 @@ Khai báo trong `.env.local` (mẫu ở `.env.example`). Biến không có tiề
 | `APP_URL` | server | Gốc URL dùng trong email đặt lại mật khẩu (mặc định `http://localhost:3000`) |
 | `COOKIE_SECURE` | server | `true` khi chạy HTTPS |
 | `EMERGENCY_PHONE` | server | Số điện thoại cấp cứu hiển thị cho người dùng |
-| `VIETMAP_API_KEY` | server | Key gọi Vietmap Route API |
+| `VIETMAP_API_KEY` | server | Key Vietmap Route, Reverse, Geocode và Place API |
 | `NEXT_PUBLIC_VIETMAP_TILEMAP_API_KEY` | client | Key tile map (trước là `VITE_VIETMAP_TILEMAP_API_KEY`); được nhúng vào bundle trình duyệt |
 | `GROQ_API_KEY` | server | Key Groq cho trợ lý sức khỏe; thiếu key thì chatbot báo lỗi |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | server | Không cấu hình thì email được in ra console |

@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { NextRequest, NextResponse } from 'next/server';
 import type { User, UserRole } from '@/types';
+import { isStaffRole } from '@/lib/routes';
 import { query } from './db';
 import { handler, HttpError } from './http';
 
@@ -145,9 +146,9 @@ export async function requireUser(req: NextRequest): Promise<User> {
 }
 
 export function assertRole(user: User, roles: UserRole[]): void {
-  const compatibleRoles: UserRole[] = user.role === 'super_admin' && roles.includes('admin')
-    ? [...roles, 'super_admin']
-    : roles;
+  const compatibleRoles = [...roles];
+  if (user.role === 'super_admin' && roles.includes('admin')) compatibleRoles.push('super_admin');
+  if (isStaffRole(user.role) && roles.includes('staff')) compatibleRoles.push(user.role);
   if (!compatibleRoles.includes(user.role)) {
     throw new HttpError(403, 'Bạn không có quyền thực hiện thao tác này.');
   }

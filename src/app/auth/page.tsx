@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import AuthPage from '@/views/AuthPage';
 import { useAuth } from '@/context/AuthContext';
-import { homeForRole } from '@/lib/routes';
+import { homeForRole, isStaffRole } from '@/lib/routes';
 
 export default function Page() {
   const router = useRouter();
@@ -12,7 +12,7 @@ export default function Page() {
   const redirectTo = ready && user?.mustChangePassword
     ? '/auth/change-password'
     : ready && (
-    user?.role === 'staff'
+    (user && isStaffRole(user.role))
     || user?.role === 'admin'
     || user?.role === 'super_admin'
     || user?.role === 'hospital_admin'

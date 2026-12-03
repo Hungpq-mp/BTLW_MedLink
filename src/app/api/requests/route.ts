@@ -208,17 +208,16 @@ export const POST = authed(['staff', 'patient'], async (req, { user }) => {
         [medicineId],
       );
       if (!product.rows[0]) throw new HttpError(404, 'Không tìm thấy thuốc trong kho.');
-      const stock = await client.query<{ qty_base: number; expiry_date: string }>(
-        `SELECT s.qty_base, b.expiry_date
+      const stock = await client.query<{ qty_base: number }>(
+        `SELECT s.qty_base
          FROM pharmacy.stock s
          JOIN pharmacy.batch b ON b.id = s.batch_id
-         WHERE s.product_id = $1 AND s.pharmacy_id = $2 AND s.qty_base > 0
+         WHERE s.product_id = $1 AND s.pharmacy_id = $2
+           AND b.expiry_date >= current_date AND s.qty_base > 0
          FOR UPDATE OF s`,
         [medicineId, product.rows[0].pharmacy_id],
       );
-      const available = stock.rows
-        .filter((row) => row.expiry_date >= new Date().toISOString().slice(0, 10))
-        .reduce((sum, row) => sum + row.qty_base, 0);
+      const available = stock.rows.reduce((sum, row) => sum + row.qty_base, 0);
       const reserved = await client.query<{ quantity: number }>(
         `SELECT COALESCE(SUM(qty_base), 0)::integer AS quantity
          FROM pharmacy.reservation

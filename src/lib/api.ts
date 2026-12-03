@@ -4,6 +4,7 @@ import type {
   Emergency,
   EmergencyStatus,
   Hospital,
+  HospitalApplication,
   HospitalDepartment,
   HospitalJoinRequest,
   HospitalMember,
@@ -249,6 +250,20 @@ export const api = {
     updateEmergency: (id: string, payload: ApiPayload) =>
       request<Emergency>(`/admin/emergencies/${id}`, { method: 'PATCH', body: payload }),
     hospitals: () => request<Hospital[]>('/admin/hospitals'),
+    hospitalApplications: () =>
+      request<HospitalApplication[]>('/admin/hospital-applications?status=pending'),
+    approvedHospitalsMissingFacility: () =>
+      request<HospitalApplication[]>('/admin/hospital-applications?status=missing_facility'),
+    decideHospitalApplication: (id: string, action: 'approve' | 'reject', reason?: string) =>
+      request<HospitalApplication>(`/admin/hospital-applications/${id}`, {
+        method: 'PATCH',
+        body: { action, reason },
+      }),
+    syncApprovedHospital: (id: string) =>
+      request<HospitalApplication>(`/admin/hospital-applications/${id}`, {
+        method: 'PATCH',
+        body: { action: 'sync' },
+      }),
     createHospital: (payload: ApiPayload) =>
       request<Hospital>('/admin/hospitals', { method: 'POST', body: payload }),
     updateHospital: (id: string, payload: ApiPayload) =>

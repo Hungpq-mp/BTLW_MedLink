@@ -45,7 +45,7 @@ Giới hạn an toàn bắt buộc:
     ],
     model: MODEL,
     temperature: 0.3,
-    max_tokens: 700,
+    max_tokens: 1200,
   });
   const answer = completion.choices[0]?.message?.content;
   if (typeof answer !== 'string' || !answer.trim()) {

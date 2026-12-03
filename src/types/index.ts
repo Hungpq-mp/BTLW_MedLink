@@ -154,6 +154,23 @@ export interface Hospital {
   distance_m?: number | null;
 }
 
+export interface HospitalApplication {
+  id: string;
+  reference_code: string;
+  hospital_name: string;
+  license_no: string | null;
+  address_text: string | null;
+  phone: string | null;
+  contact_email: string;
+  representative_name: string;
+  representative_phone: string | null;
+  requested_username: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  rejection_reason: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
 export interface AdminSummary {
   users: number;
   medicines: number;

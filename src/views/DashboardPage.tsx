@@ -976,7 +976,8 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
                 <div className="request-list">
                   {visibleRequests.map(r => {
                     const meta = requestStatusMeta[r.status] || { label: r.status, tone: 'blue' };
-                    const canDecide = r.owner_id === profile.id && r.status === 'pending';
+                    const canDecide = r.status === 'pending'
+                      && (r.owner_id === profile.id || r.source === 'pharmacy');
                     return (
                       <div className="request-card" key={r.id}>
                         <div className="request-id">YC-{String(r.id).padStart(3, '0')}</div>

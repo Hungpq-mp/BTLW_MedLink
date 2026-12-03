@@ -15,6 +15,7 @@ import type {
   ApiPayload,
   Emergency,
   Hospital as HospitalData,
+  HospitalApplication,
   Medicine,
   MedicineStatus,
   RequestStatus,
@@ -105,6 +106,10 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
   const [requests, setRequests] = useState<ShareRequest[]>([]);
   const [emergencies, setEmergencies] = useState<Emergency[]>([]);
   const [hospitals, setHospitals] = useState<HospitalData[]>([]);
+  const [hospitalApplications, setHospitalApplications] = useState<HospitalApplication[]>([]);
+  const [approvedHospitalsMissingFacility, setApprovedHospitalsMissingFacility] = useState<HospitalApplication[]>([]);
+  const [rejectingApplication, setRejectingApplication] = useState<HospitalApplication | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
 
   const [staffModal, setStaffModal] = useState(false);
   const [staffForm, setStaffForm] = useState<StaffForm>({
@@ -135,13 +140,15 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [sum, u, m, r, e, h] = await Promise.all([
+      const [sum, u, m, r, e, h, ha, missingFacilities] = await Promise.all([
         api.admin.summary(),
         api.admin.users(),
         api.admin.medicines(),
         api.admin.requests(),
         api.admin.emergencies(),
-        api.admin.hospitals()
+        api.admin.hospitals(),
+        api.admin.hospitalApplications(),
+        api.admin.approvedHospitalsMissingFacility()
       ]);
       setSummary(sum);
       setUsers(u);
@@ -154,6 +161,8 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
       setRequests(r);
       setEmergencies(e);
       setHospitals(h);
+      setHospitalApplications(ha);
+      setApprovedHospitalsMissingFacility(missingFacilities);
     } catch (err) {
       notify(getErrorMessage(err));
     } finally {
@@ -285,6 +294,45 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
     }
   };
 
+  const handleApproveHospitalApplication = async (application: HospitalApplication) => {
+    try {
+      await api.admin.decideHospitalApplication(application.id, 'approve');
+      await loadAll();
+      notify(`Đã duyệt yêu cầu đăng ký ${application.hospital_name}.`);
+    } catch (err) {
+      notify(getErrorMessage(err));
+    }
+  };
+
+  const handleSyncApprovedHospital = async (application: HospitalApplication) => {
+    try {
+      await api.admin.syncApprovedHospital(application.id);
+      await loadAll();
+      notify(`Đã đưa ${application.hospital_name} vào danh sách bệnh viện đang hoạt động.`);
+    } catch (err) {
+      notify(getErrorMessage(err));
+    }
+  };
+
+  const handleRejectHospitalApplication = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!rejectingApplication || !rejectionReason.trim()) return;
+    try {
+      await api.admin.decideHospitalApplication(
+        rejectingApplication.id,
+        'reject',
+        rejectionReason.trim(),
+      );
+      const hospitalName = rejectingApplication.hospital_name;
+      setRejectingApplication(null);
+      setRejectionReason('');
+      await loadAll();
+      notify(`Đã từ chối yêu cầu đăng ký ${hospitalName}.`);
+    } catch (err) {
+      notify(getErrorMessage(err));
+    }
+  };
+
   const filteredUsers = users.filter(u => {
     const q = search.toLowerCase();
     const matchText =
@@ -332,9 +380,11 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
             const badge =
               label === 'Tài khoản' && pendingStaffCount > 0
                 ? pendingStaffCount
-                : label === 'Cấp cứu' && summary.openEmergencies > 0
-                  ? summary.openEmergencies
-                  : 0;
+                : label === 'Bệnh viện'
+                  ? hospitalApplications.length + approvedHospitalsMissingFacility.length
+                  : label === 'Cấp cứu' && summary.openEmergencies > 0
+                    ? summary.openEmergencies
+                    : 0;
             return (
               <button
                 key={label}
@@ -702,46 +752,149 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
             )}
 
             {active === 'Bệnh viện' && (
-              <section className="panel page-panel">
-                <div className="panel-title">
-                  <div><h3>Danh sách bệnh viện / cơ sở y tế</h3><p>Dữ liệu tọa độ PostGIS dùng cho tìm kiếm bệnh viện gần nhất</p></div>
-                  <button className="btn btn-primary btn-small" onClick={openHospitalCreate}><Plus size={15} /> Thêm bệnh viện</button>
-                </div>
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Tên bệnh viện</th>
-                        <th>Số điện thoại</th>
-                        <th>Vĩ độ (Lat)</th>
-                        <th>Kinh độ (Lng)</th>
-                        <th>Thao tác</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {hospitals.map(h => (
-                        <tr key={h.id}>
-                          <td><b>{h.name}</b></td>
-                          <td>{h.phone || '—'}</td>
-                          <td>{Number(h.lat).toFixed(5)}</td>
-                          <td>{Number(h.lng).toFixed(5)}</td>
-                          <td>
-                            <div className="btn-row">
-                              <button type="button" className="btn btn-outline btn-small" onClick={() => openHospitalEdit(h)}>
-                                <Pencil size={13} /> Sửa
-                              </button>
-                              <button type="button" className="btn btn-outline btn-small danger-btn" onClick={() => handleDeleteHospital(h.id)}>
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
-                          </td>
+              <>
+                <section className="panel page-panel">
+                  <div className="panel-title">
+                    <div><h3>Yêu cầu đăng ký bệnh viện</h3><p>Các hồ sơ mới gửi đến quản trị hệ thống đang chờ phê duyệt</p></div>
+                    <button className="btn btn-outline btn-small" onClick={loadAll}><RefreshCw size={14} /> Làm mới</button>
+                  </div>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Bệnh viện / giấy phép</th>
+                          <th>Người đại diện</th>
+                          <th>Liên hệ</th>
+                          <th>Tên đăng nhập</th>
+                          <th>Ngày gửi</th>
+                          <th>Thao tác</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {!hospitals.length && <div className="empty-state">Chưa có cơ sở y tế nào.</div>}
-                </div>
-              </section>
+                      </thead>
+                      <tbody>
+                        {hospitalApplications.map(application => (
+                          <tr key={application.id}>
+                            <td>
+                              <b>{application.hospital_name}</b>
+                              <small>{application.license_no || 'Chưa cung cấp giấy phép'}</small>
+                            </td>
+                            <td>{application.representative_name}</td>
+                            <td>
+                              <span>{application.contact_email}</span>
+                              <small>{application.phone || application.representative_phone || '—'}</small>
+                            </td>
+                            <td>{application.requested_username}</td>
+                            <td>{formatDateVi(application.created_at)}</td>
+                            <td>
+                              <div className="btn-row">
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-small"
+                                  onClick={() => void handleApproveHospitalApplication(application)}
+                                >
+                                  <Check size={13} /> Duyệt
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-small danger-btn"
+                                  onClick={() => {
+                                    setRejectingApplication(application);
+                                    setRejectionReason('');
+                                  }}
+                                >
+                                  Từ chối
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {!hospitalApplications.length && <div className="empty-state">Chưa có yêu cầu đăng ký bệnh viện đang chờ duyệt.</div>}
+                  </div>
+                </section>
+
+                {approvedHospitalsMissingFacility.length > 0 && (
+                  <section className="panel page-panel">
+                    <div className="panel-title">
+                      <div>
+                        <h3>Bệnh viện đã duyệt chưa có trong danh sách hoạt động</h3>
+                        <p>Đồng bộ tọa độ từ địa chỉ để đưa các hồ sơ cũ vào danh sách và bản đồ.</p>
+                      </div>
+                    </div>
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Bệnh viện</th>
+                            <th>Địa chỉ</th>
+                            <th>Ngày duyệt</th>
+                            <th>Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {approvedHospitalsMissingFacility.map(application => (
+                            <tr key={application.id}>
+                              <td><b>{application.hospital_name}</b></td>
+                              <td>{application.address_text || '—'}</td>
+                              <td>{formatDateVi(application.reviewed_at)}</td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-small"
+                                  onClick={() => void handleSyncApprovedHospital(application)}
+                                >
+                                  <Plus size={13} /> Đưa vào danh sách
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
+
+                <section className="panel page-panel">
+                  <div className="panel-title">
+                    <div><h3>Danh sách bệnh viện / cơ sở y tế</h3><p>Dữ liệu tọa độ PostGIS dùng cho tìm kiếm bệnh viện gần nhất</p></div>
+                    <button className="btn btn-primary btn-small" onClick={openHospitalCreate}><Plus size={15} /> Thêm bệnh viện</button>
+                  </div>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Tên bệnh viện</th>
+                          <th>Số điện thoại</th>
+                          <th>Vĩ độ (Lat)</th>
+                          <th>Kinh độ (Lng)</th>
+                          <th>Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {hospitals.map(h => (
+                          <tr key={h.id}>
+                            <td><b>{h.name}</b></td>
+                            <td>{h.phone || '—'}</td>
+                            <td>{Number(h.lat).toFixed(5)}</td>
+                            <td>{Number(h.lng).toFixed(5)}</td>
+                            <td>
+                              <div className="btn-row">
+                                <button type="button" className="btn btn-outline btn-small" onClick={() => openHospitalEdit(h)}>
+                                  <Pencil size={13} /> Sửa
+                                </button>
+                                <button type="button" className="btn btn-outline btn-small danger-btn" onClick={() => handleDeleteHospital(h.id)}>
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {!hospitals.length && <div className="empty-state">Chưa có cơ sở y tế nào.</div>}
+                  </div>
+                </section>
+              </>
             )}
           </div>
         </div>
@@ -789,6 +942,30 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
                 <Field label="Kinh độ (Lng)" type="number" value={hospitalForm.lng} onChange={v => setHospitalForm(p => ({ ...p, lng: v }))} required />
               </div>
               <button className="btn btn-primary auth-submit" type="submit">Lưu bệnh viện <Check size={15} /></button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {rejectingApplication && (
+        <div className="modal-backdrop" onClick={() => setRejectingApplication(null)}>
+          <div className="profile-modal add-modal" onClick={e => e.stopPropagation()}>
+            <div className="modal-head">
+              <div><div className="eyebrow">YÊU CẦU ĐĂNG KÝ</div><h2>Từ chối hồ sơ bệnh viện</h2></div>
+              <button className="icon-button" onClick={() => setRejectingApplication(null)}><X /></button>
+            </div>
+            <form onSubmit={handleRejectHospitalApplication}>
+              <p>{rejectingApplication.hospital_name}</p>
+              <Field
+                label="Lý do từ chối"
+                value={rejectionReason}
+                onChange={setRejectionReason}
+                required
+                placeholder="Nhập lý do để bệnh viện biết cần bổ sung gì"
+              />
+              <button className="btn btn-primary auth-submit" type="submit" disabled={!rejectionReason.trim()}>
+                Xác nhận từ chối
+              </button>
             </form>
           </div>
         </div>
