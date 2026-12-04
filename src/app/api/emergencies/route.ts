@@ -4,12 +4,21 @@ import { query, withTransaction } from '@/server/db';
 import { emergencySelect } from '@/server/emergencies';
 import { HttpError, readBody } from '@/server/http';
 
-export const GET = authed(['staff', 'admin'], async (req) => {
+export const GET = authed(['patient', 'staff', 'hospital_admin', 'admin'], async (req, { user }) => {
   const params = req.nextUrl.searchParams;
   const lat = Number(params.get('lat'));
   const lng = Number(params.get('lng'));
   const hasRef = params.has('lat') && params.has('lng') && Number.isFinite(lat) && Number.isFinite(lng);
-  const rows = hasRef
+  const patientFilter = user.role === 'patient'
+    ? 'WHERE e.reporter_user_id = $1 OR e.patient_user_id = $1'
+    : '';
+  const patientParams = user.role === 'patient' ? [user.id] : undefined;
+  const rows = user.role === 'patient'
+    ? await query(
+        `${emergencySelect(false)} ${patientFilter} ORDER BY e.created_at DESC`,
+        patientParams,
+      )
+    : hasRef
     ? await query(`${emergencySelect(true)} ORDER BY e.created_at DESC`, [lng, lat])
     : await query(`${emergencySelect(false)} ORDER BY e.created_at DESC`);
   return NextResponse.json({
@@ -29,6 +38,21 @@ export const POST = authed(['patient', 'staff', 'admin'], async (req, { user }) 
   const patientName = isPatient ? user.name : (body.patientName || null);
   const patientPhone = isPatient ? user.phone : (body.patientPhone || null);
   const patientId = isPatient ? user.id : (body.patientId || null);
+  const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : null;
+  const ageGroup = typeof body.ageGroup === 'string' && ['child', 'adult', 'elderly'].includes(body.ageGroup)
+    ? body.ageGroup
+    : null;
+  const triageChoice = (value: unknown) => typeof value === 'string' && ['yes', 'no', 'unknown'].includes(value)
+    ? value
+    : 'unknown';
+  const conscious = triageChoice(body.conscious);
+  const breathing = triageChoice(body.breathing);
+  const heavyBleeding = triageChoice(body.heavyBleeding);
+  const riskLevel = typeof body.riskLevel === 'string' && ['red', 'yellow', 'green'].includes(body.riskLevel)
+    ? body.riskLevel
+    : 'red';
+  const reasonCode = typeof body.reasonCode === 'string' ? body.reasonCode.trim().slice(0, 80) : null;
+  const locationAccuracy = Number(body.locationAccuracy);
   if (patientId !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(patientId))) {
     throw new HttpError(400, 'Mã người bệnh không hợp lệ.');
   }
@@ -36,11 +60,14 @@ export const POST = authed(['patient', 'staff', 'admin'], async (req, { user }) 
     const row = await client.query<{ id: string }>(
       `INSERT INTO emergency.sos_case (
          reporter_user_id, patient_user_id, reported_for, started_via,
-         initial_location, patient_name, patient_phone, note, assignee_id
+         initial_location, location_accuracy_m, address_text, patient_name, patient_phone,
+         note, assignee_id, age_group, conscious, breathing, heavy_bleeding,
+         reason_code, risk_level, risk_source
        )
        VALUES (
          $1, $2, $3, 'app_button',
-         ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography, $6, $7, $8, $9
+         ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography,
+         $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'app'
        )
        RETURNING id`,
       [
@@ -49,10 +76,18 @@ export const POST = authed(['patient', 'staff', 'admin'], async (req, { user }) 
         isPatient ? 'self' : 'other',
         lng,
         lat,
+        Number.isFinite(locationAccuracy) && locationAccuracy >= 0 ? locationAccuracy : null,
+        typeof body.addressText === 'string' ? body.addressText.trim().slice(0, 500) : null,
         patientName,
         patientPhone,
-        body.note || null,
+        note,
         user.role === 'staff' ? user.id : null,
+        ageGroup,
+        conscious,
+        breathing,
+        heavyBleeding,
+        reasonCode,
+        riskLevel,
       ],
     );
     await client.query(

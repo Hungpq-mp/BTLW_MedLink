@@ -2,6 +2,7 @@ import 'server-only';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
 import { HttpError } from './http';
+import { seedHealthcareDemoData } from './healthcareSeed';
 import { SCHEMA_SQL } from './schema';
 
 interface DbGlobals {
@@ -341,6 +342,88 @@ async function seed(client: pg.PoolClient) {
     `);
 
     await client.query(`
+      INSERT INTO core.organization (
+        id, name, type, address_text, region_id, phone, status, verified_at, verified_by
+      )
+      VALUES
+        ('30000000-0000-4000-8000-000000000002', 'Nhà thuốc An Bình (demo)', 'pharmacy_owner',
+         '102 Bà Triệu, Hai Bà Trưng, Hà Nội', '10000000-0000-4000-8000-000000000002',
+         '02439451212', 'active', now(), '20000000-0000-4000-8000-000000000001'),
+        ('30000000-0000-4000-8000-000000000003', 'Nhà thuốc Gia Lâm (demo)', 'pharmacy_owner',
+         '88 Nguyễn Văn Cừ, Long Biên, Hà Nội', '10000000-0000-4000-8000-000000000002',
+         '02438227888', 'active', now(), '20000000-0000-4000-8000-000000000002'),
+        ('30000000-0000-4000-8000-000000000004', 'Nhà thuốc Cầu Giấy (demo)', 'pharmacy_owner',
+         '201 Cầu Giấy, Cầu Giấy, Hà Nội', '10000000-0000-4000-8000-000000000003',
+         '02438558877', 'active', now(), '20000000-0000-4000-8000-000000000001')
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        address_text = EXCLUDED.address_text,
+        region_id = EXCLUDED.region_id,
+        phone = EXCLUDED.phone,
+        status = EXCLUDED.status,
+        verified_at = EXCLUDED.verified_at,
+        verified_by = EXCLUDED.verified_by
+    `);
+
+    await client.query(`
+      INSERT INTO core.org_member (id, org_id, user_id, role, license_no, license_verified_at)
+      VALUES
+        ('31000000-0000-4000-8000-000000000003', '30000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001', 'owner', 'DEMO-DS-001', now()),
+        ('31000000-0000-4000-8000-000000000004', '30000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000002', 'owner', 'DEMO-DS-002', now()),
+        ('31000000-0000-4000-8000-000000000005', '30000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', 'owner', 'DEMO-DS-001', now())
+      ON CONFLICT (org_id, user_id, role) DO UPDATE SET
+        license_no = EXCLUDED.license_no,
+        license_verified_at = EXCLUDED.license_verified_at,
+        active = true
+    `);
+
+    await client.query(`
+      INSERT INTO pharmacy.pharmacy (
+        id, org_id, name, license_no, gpp_certified, responsible_person_name,
+        responsible_license_no, address_text, region_id, location, opening_hours,
+        phone, status, verified_at, verified_by, drug_db_code
+      )
+      VALUES
+        ('40000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000002',
+         'Nhà thuốc An Bình (demo)', 'DEMO-GPP-002', true, 'Dược sĩ Mai Linh (demo)',
+         'DEMO-DS-001', '102 Bà Triệu, Hai Bà Trưng, Hà Nội',
+         '10000000-0000-4000-8000-000000000002',
+         ST_SetSRID(ST_MakePoint(105.8485, 21.0114), 4326)::geography,
+         '{"mon_sun":"07:00-22:00"}'::jsonb, '02439451212', 'active', now(),
+         '20000000-0000-4000-8000-000000000001', 'DEMO-PHARMACY-002'),
+        ('40000000-0000-4000-8000-000000000003', '30000000-0000-4000-8000-000000000003',
+         'Nhà thuốc Gia Lâm (demo)', 'DEMO-GPP-003', true, 'Dược sĩ An Nguyễn (demo)',
+         'DEMO-DS-002', '88 Nguyễn Văn Cừ, Long Biên, Hà Nội',
+         '10000000-0000-4000-8000-000000000002',
+         ST_SetSRID(ST_MakePoint(105.8717, 21.0360), 4326)::geography,
+         '{"mon_sun":"06:30-23:00"}'::jsonb, '02438227888', 'active', now(),
+         '20000000-0000-4000-8000-000000000002', 'DEMO-PHARMACY-003'),
+        ('40000000-0000-4000-8000-000000000004', '30000000-0000-4000-8000-000000000004',
+         'Nhà thuốc Cầu Giấy (demo)', 'DEMO-GPP-004', true, 'Dược sĩ Mai Linh (demo)',
+         'DEMO-DS-001', '201 Cầu Giấy, Cầu Giấy, Hà Nội',
+         '10000000-0000-4000-8000-000000000003',
+         ST_SetSRID(ST_MakePoint(105.7947, 21.0311), 4326)::geography,
+         '{"mon_sun":"00:00-23:59"}'::jsonb, '02438558877', 'active', now(),
+         '20000000-0000-4000-8000-000000000001', 'DEMO-PHARMACY-004')
+      ON CONFLICT (id) DO UPDATE SET
+        org_id = EXCLUDED.org_id,
+        name = EXCLUDED.name,
+        license_no = EXCLUDED.license_no,
+        gpp_certified = EXCLUDED.gpp_certified,
+        responsible_person_name = EXCLUDED.responsible_person_name,
+        responsible_license_no = EXCLUDED.responsible_license_no,
+        address_text = EXCLUDED.address_text,
+        region_id = EXCLUDED.region_id,
+        location = EXCLUDED.location,
+        opening_hours = EXCLUDED.opening_hours,
+        phone = EXCLUDED.phone,
+        status = EXCLUDED.status,
+        verified_at = EXCLUDED.verified_at,
+        verified_by = EXCLUDED.verified_by,
+        drug_db_code = EXCLUDED.drug_db_code
+    `);
+
+    await client.query(`
       INSERT INTO emergency.facility (
         id, name, level, address_text, region_id, location, phone,
         emergency_24h, source, verified_at, active
@@ -412,6 +495,31 @@ async function seed(client: pg.PoolClient) {
     `);
 
     await client.query(`
+      INSERT INTO pharmacy.product (
+        id, pharmacy_id, drug_id, sku, name, category, base_unit,
+        allow_loose_sale, min_stock_base, active
+      )
+      VALUES
+        ('70000000-0000-4000-8000-000000000005', '40000000-0000-4000-8000-000000000002', '60000000-0000-4000-8000-000000000001', 'AB-PCM-500', 'Paracetamol 500 mg', 'drug', 'vien', true, 100, true),
+        ('70000000-0000-4000-8000-000000000006', '40000000-0000-4000-8000-000000000002', '60000000-0000-4000-8000-000000000004', 'AB-OME-20', 'Omeprazol 20 mg', 'drug', 'vien', true, 50, true),
+        ('70000000-0000-4000-8000-000000000007', '40000000-0000-4000-8000-000000000003', '60000000-0000-4000-8000-000000000002', 'GL-AMX-500', 'Amoxicillin 500 mg', 'drug', 'vien', false, 100, true),
+        ('70000000-0000-4000-8000-000000000008', '40000000-0000-4000-8000-000000000003', '60000000-0000-4000-8000-000000000003', 'GL-NS-09', 'Natri clorid 0,9%', 'drug', 'chai', false, 10, true),
+        ('70000000-0000-4000-8000-000000000009', '40000000-0000-4000-8000-000000000004', '60000000-0000-4000-8000-000000000001', 'CG-PCM-500', 'Paracetamol 500 mg', 'drug', 'vien', true, 100, true),
+        ('70000000-0000-4000-8000-000000000010', '40000000-0000-4000-8000-000000000004', '60000000-0000-4000-8000-000000000002', 'CG-AMX-500', 'Amoxicillin 500 mg', 'drug', 'vien', false, 100, true),
+        ('70000000-0000-4000-8000-000000000011', '40000000-0000-4000-8000-000000000004', '60000000-0000-4000-8000-000000000004', 'CG-OME-20', 'Omeprazol 20 mg', 'drug', 'vien', true, 50, true)
+      ON CONFLICT (id) DO UPDATE SET
+        pharmacy_id = EXCLUDED.pharmacy_id,
+        drug_id = EXCLUDED.drug_id,
+        sku = EXCLUDED.sku,
+        name = EXCLUDED.name,
+        category = EXCLUDED.category,
+        base_unit = EXCLUDED.base_unit,
+        allow_loose_sale = EXCLUDED.allow_loose_sale,
+        min_stock_base = EXCLUDED.min_stock_base,
+        active = EXCLUDED.active
+    `);
+
+    await client.query(`
       INSERT INTO pharmacy.product_unit (
         id, product_id, code, name, to_base_qty, is_base, sellable, purchasable, sort_order
       )
@@ -422,6 +530,27 @@ async function seed(client: pg.PoolClient) {
         ('71000000-0000-4000-8000-000000000004', '70000000-0000-4000-8000-000000000002', 'vien', 'Viên', 1, true, true, true, 0),
         ('71000000-0000-4000-8000-000000000005', '70000000-0000-4000-8000-000000000003', 'chai', 'Chai', 1, true, true, true, 0),
         ('71000000-0000-4000-8000-000000000006', '70000000-0000-4000-8000-000000000004', 'vien', 'Viên', 1, true, true, true, 0)
+      ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        to_base_qty = EXCLUDED.to_base_qty,
+        is_base = EXCLUDED.is_base,
+        sellable = EXCLUDED.sellable,
+        purchasable = EXCLUDED.purchasable,
+        sort_order = EXCLUDED.sort_order
+    `);
+
+    await client.query(`
+      INSERT INTO pharmacy.product_unit (
+        id, product_id, code, name, to_base_qty, is_base, sellable, purchasable, sort_order
+      )
+      VALUES
+        ('71000000-0000-4000-8000-000000000007', '70000000-0000-4000-8000-000000000005', 'vien', 'Viên', 1, true, true, true, 0),
+        ('71000000-0000-4000-8000-000000000008', '70000000-0000-4000-8000-000000000006', 'vien', 'Viên', 1, true, true, true, 0),
+        ('71000000-0000-4000-8000-000000000009', '70000000-0000-4000-8000-000000000007', 'vien', 'Viên', 1, true, true, true, 0),
+        ('71000000-0000-4000-8000-000000000010', '70000000-0000-4000-8000-000000000008', 'chai', 'Chai', 1, true, true, true, 0),
+        ('71000000-0000-4000-8000-000000000011', '70000000-0000-4000-8000-000000000009', 'vien', 'Viên', 1, true, true, true, 0),
+        ('71000000-0000-4000-8000-000000000012', '70000000-0000-4000-8000-000000000010', 'vien', 'Viên', 1, true, true, true, 0),
+        ('71000000-0000-4000-8000-000000000013', '70000000-0000-4000-8000-000000000011', 'vien', 'Viên', 1, true, true, true, 0)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         to_base_qty = EXCLUDED.to_base_qty,
@@ -446,6 +575,22 @@ async function seed(client: pg.PoolClient) {
     `);
 
     await client.query(`
+      INSERT INTO pharmacy.batch (id, product_id, batch_no, manufacture_date, expiry_date)
+      VALUES
+        ('80000000-0000-4000-8000-000000000016', '70000000-0000-4000-8000-000000000005', 'AB-PCM-01', '2026-03-01', '2028-03-01'),
+        ('80000000-0000-4000-8000-000000000017', '70000000-0000-4000-8000-000000000006', 'AB-OME-01', '2026-04-01', '2028-04-01'),
+        ('80000000-0000-4000-8000-000000000018', '70000000-0000-4000-8000-000000000007', 'GL-AMX-01', '2026-02-15', '2027-08-15'),
+        ('80000000-0000-4000-8000-000000000019', '70000000-0000-4000-8000-000000000008', 'GL-NS-01', '2026-03-15', '2027-09-15'),
+        ('80000000-0000-4000-8000-000000000020', '70000000-0000-4000-8000-000000000009', 'CG-PCM-01', '2026-03-01', '2028-03-01'),
+        ('80000000-0000-4000-8000-000000000021', '70000000-0000-4000-8000-000000000010', 'CG-AMX-01', '2026-02-15', '2027-08-15'),
+        ('80000000-0000-4000-8000-000000000022', '70000000-0000-4000-8000-000000000011', 'CG-OME-01', '2026-04-01', '2028-04-01')
+      ON CONFLICT (id) DO UPDATE SET
+        batch_no = EXCLUDED.batch_no,
+        manufacture_date = EXCLUDED.manufacture_date,
+        expiry_date = EXCLUDED.expiry_date
+    `);
+
+    await client.query(`
       INSERT INTO pharmacy.price (product_id, unit_id, price_vnd, valid_from)
       VALUES
         ('70000000-0000-4000-8000-000000000001', '71000000-0000-4000-8000-000000000001', 300, '2026-01-01 00:00:00+07'),
@@ -454,6 +599,19 @@ async function seed(client: pg.PoolClient) {
         ('70000000-0000-4000-8000-000000000002', '71000000-0000-4000-8000-000000000004', 1500, '2026-01-01 00:00:00+07'),
         ('70000000-0000-4000-8000-000000000003', '71000000-0000-4000-8000-000000000005', 18000, '2026-01-01 00:00:00+07'),
         ('70000000-0000-4000-8000-000000000004', '71000000-0000-4000-8000-000000000006', 1200, '2026-01-01 00:00:00+07')
+      ON CONFLICT (unit_id, valid_from) DO UPDATE SET price_vnd = EXCLUDED.price_vnd
+    `);
+
+    await client.query(`
+      INSERT INTO pharmacy.price (product_id, unit_id, price_vnd, valid_from)
+      VALUES
+        ('70000000-0000-4000-8000-000000000005', '71000000-0000-4000-8000-000000000007', 350, '2026-01-01 00:00:00+07'),
+        ('70000000-0000-4000-8000-000000000006', '71000000-0000-4000-8000-000000000008', 1300, '2026-01-01 00:00:00+07'),
+        ('70000000-0000-4000-8000-000000000007', '71000000-0000-4000-8000-000000000009', 1600, '2026-01-01 00:00:00+07'),
+        ('70000000-0000-4000-8000-000000000008', '71000000-0000-4000-8000-000000000010', 19000, '2026-01-01 00:00:00+07'),
+        ('70000000-0000-4000-8000-000000000009', '71000000-0000-4000-8000-000000000011', 320, '2026-01-01 00:00:00+07'),
+        ('70000000-0000-4000-8000-000000000010', '71000000-0000-4000-8000-000000000012', 1450, '2026-01-01 00:00:00+07'),
+        ('70000000-0000-4000-8000-000000000011', '71000000-0000-4000-8000-000000000013', 1250, '2026-01-01 00:00:00+07')
       ON CONFLICT (unit_id, valid_from) DO UPDATE SET price_vnd = EXCLUDED.price_vnd
     `);
 
@@ -475,6 +633,29 @@ async function seed(client: pg.PoolClient) {
         SELECT 1
         FROM pharmacy.stock_movement existing
         WHERE existing.ref_type = 'demo_seed' AND existing.ref_id = v.batch_id
+      )
+    `);
+
+    await client.query(`
+      INSERT INTO pharmacy.stock_movement (
+        pharmacy_id, product_id, batch_id, movement_type, qty_base_delta,
+        ref_type, ref_id, reason, created_by
+      )
+      SELECT v.pharmacy_id, v.product_id, v.batch_id, 'receipt', v.qty_base,
+             'extra_demo_seed', v.batch_id, 'Tồn kho nhà thuốc demo bổ sung', v.created_by
+      FROM (VALUES
+        ('40000000-0000-4000-8000-000000000002'::uuid, '70000000-0000-4000-8000-000000000005'::uuid, '80000000-0000-4000-8000-000000000016'::uuid, 420, '20000000-0000-4000-8000-000000000001'::uuid),
+        ('40000000-0000-4000-8000-000000000002'::uuid, '70000000-0000-4000-8000-000000000006'::uuid, '80000000-0000-4000-8000-000000000017'::uuid, 180, '20000000-0000-4000-8000-000000000001'::uuid),
+        ('40000000-0000-4000-8000-000000000003'::uuid, '70000000-0000-4000-8000-000000000007'::uuid, '80000000-0000-4000-8000-000000000018'::uuid, 260, '20000000-0000-4000-8000-000000000002'::uuid),
+        ('40000000-0000-4000-8000-000000000003'::uuid, '70000000-0000-4000-8000-000000000008'::uuid, '80000000-0000-4000-8000-000000000019'::uuid, 90, '20000000-0000-4000-8000-000000000002'::uuid),
+        ('40000000-0000-4000-8000-000000000004'::uuid, '70000000-0000-4000-8000-000000000009'::uuid, '80000000-0000-4000-8000-000000000020'::uuid, 510, '20000000-0000-4000-8000-000000000001'::uuid),
+        ('40000000-0000-4000-8000-000000000004'::uuid, '70000000-0000-4000-8000-000000000010'::uuid, '80000000-0000-4000-8000-000000000021'::uuid, 220, '20000000-0000-4000-8000-000000000001'::uuid),
+        ('40000000-0000-4000-8000-000000000004'::uuid, '70000000-0000-4000-8000-000000000011'::uuid, '80000000-0000-4000-8000-000000000022'::uuid, 150, '20000000-0000-4000-8000-000000000001'::uuid)
+      ) AS v(pharmacy_id, product_id, batch_id, qty_base, created_by)
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM pharmacy.stock_movement existing
+        WHERE existing.ref_type = 'extra_demo_seed' AND existing.ref_id = v.batch_id
       )
     `);
 
@@ -638,8 +819,16 @@ async function seed(client: pg.PoolClient) {
       `);
     }
 
+    const healthcareSeedCounts = await seedHealthcareDemoData(client);
+
     await client.query('COMMIT');
-    console.log('Seeded demo records for the core, pharmacy, and emergency schemas.');
+    console.log(
+      `Seeded demo records: ${healthcareSeedCounts.hospitals} hospitals, `
+      + `${healthcareSeedCounts.pharmacies} pharmacies, ${healthcareSeedCounts.hospitalAccounts} hospital accounts, `
+      + `${healthcareSeedCounts.pharmacyAccounts} pharmacy accounts, ${healthcareSeedCounts.drugs} drugs, `
+      + `${healthcareSeedCounts.products} products, ${healthcareSeedCounts.batches} batches, `
+      + `${healthcareSeedCounts.stockRows} stock rows.`,
+    );
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

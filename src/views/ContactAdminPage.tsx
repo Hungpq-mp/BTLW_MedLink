@@ -2,7 +2,7 @@
 
 import React, { useState, type FormEvent } from 'react';
 import {
-  AlertCircle, ArrowRight, BadgeCheck, Building2, CheckCircle2, ChevronLeft, Mail, Phone, ShieldCheck, Users
+  AlertCircle, ArrowRight, BadgeCheck, Building2, CheckCircle2, ChevronLeft, Mail, Phone, ShieldCheck, Store, Users
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { Field, Logo } from '@/components/CommonUI';
@@ -10,6 +10,7 @@ import { Field, Logo } from '@/components/CommonUI';
 interface ContactAdminPageProps {
   back: () => void;
   registerHospital: () => void;
+  registerPharmacy: () => void;
 }
 
 interface StaffApplicationForm {
@@ -24,7 +25,7 @@ interface StaffApplicationForm {
 
 type StaffApplicationField = keyof StaffApplicationForm;
 
-export default function ContactAdminPage({ back, registerHospital }: ContactAdminPageProps) {
+export default function ContactAdminPage({ back, registerHospital, registerPharmacy }: ContactAdminPageProps) {
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -72,9 +73,24 @@ export default function ContactAdminPage({ back, registerHospital }: ContactAdmi
             <span><Building2 /> Kết nối đơn vị y tế</span>
             <span><Users /> Hỗ trợ thiết lập tài khoản</span>
           </div>
-          <button className="btn btn-outline" type="button" onClick={registerHospital}>
-            Đăng ký dành cho bệnh viện <ArrowRight size={16} />
-          </button>
+          <div className="contact-org-actions">
+            <button className="contact-org-button" type="button" onClick={registerHospital}>
+              <span className="contact-org-icon"><Building2 size={20} aria-hidden="true" /></span>
+              <span className="contact-org-copy">
+                <b>Đăng ký bệnh viện</b>
+                <small>Dành cho đại diện cơ sở y tế</small>
+              </span>
+              <span className="contact-org-arrow"><ArrowRight size={16} aria-hidden="true" /></span>
+            </button>
+            <button className="contact-org-button" type="button" onClick={registerPharmacy}>
+              <span className="contact-org-icon"><Store size={20} aria-hidden="true" /></span>
+              <span className="contact-org-copy">
+                <b>Đăng ký nhà thuốc</b>
+                <small>Tạo tài khoản quản lý nhà thuốc</small>
+              </span>
+              <span className="contact-org-arrow"><ArrowRight size={16} aria-hidden="true" /></span>
+            </button>
+          </div>
         </div>
         <div className="contact-card">
           <div className="card-heading">
@@ -99,7 +115,7 @@ export default function ContactAdminPage({ back, registerHospital }: ContactAdmi
                 <Field label="Vai trò chuyên môn" as="select" options={['Bác sĩ', 'Dược sĩ', 'Nhân viên bệnh viện / Cơ sở y tế']} value={data.role} onChange={v => upd('role', v)} required hint="Chọn nhóm tài khoản bạn muốn đăng ký." />
                 <Field label="Mã chứng chỉ hành nghề" value={data.license} onChange={v => upd('license', v)} placeholder="Ví dụ: HN-DS-02481" hint="Không bắt buộc, giúp duyệt nhanh hơn." icon={BadgeCheck} />
               </div>
-              <Field label="Đơn vị công tác" value={data.unit} onChange={v => upd('unit', v)} required placeholder="Tên bệnh viện / nhà thuốc / cơ sở y tế" hint="Ghi rõ tên đơn vị công tác." />
+              <Field label="Đơn vị công tác" value={data.unit} onChange={v => upd('unit', v)} required placeholder="Tên bệnh viện / nhà thuốc / cơ sở y tế" hint="Gợi ý từ danh mục cơ sở đang hoạt động." suggestionType="organization" />
               <div className="form-two">
                 <Field label="Email" type="email" value={data.email} onChange={v => upd('email', v)} required placeholder="email@donvi.vn" icon={Mail} />
                 <Field label="Số điện thoại" value={data.phone} onChange={v => upd('phone', v)} required placeholder="09xx xxx xxx" icon={Phone} />

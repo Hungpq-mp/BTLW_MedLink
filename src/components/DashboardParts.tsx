@@ -12,7 +12,8 @@ export const navItems = [
   ['Tạo đề nghị trao tặng', 'HeartHandshake'],
   ['Điều phối hỗ trợ', 'Truck'],
   ['Yêu cầu hỗ trợ', 'ClipboardList'],
-  ['Kho thuốc bệnh viện', 'Package']
+  ['Kho thuốc bệnh viện', 'Package'],
+  ['Tạo hóa đơn', 'ReceiptText']
 ];
 
 const statusLabelMap: Record<MedicineStatus, [string, string]> = {
@@ -158,7 +159,7 @@ export function ProfilePanel({ profile, setProfile, notify }: ProfilePanelProps)
             options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Chưa biết']}
             hint="Thông tin hỗ trợ khẩn cấp."
           />
-          <Field label="Bệnh viện / Đơn vị công tác" value={form.hospital || ''} onChange={v => upd('hospital', v)} hint="Tên đơn vị đang làm việc." />
+          <Field label="Bệnh viện / Đơn vị công tác" value={form.hospital || ''} onChange={v => upd('hospital', v)} hint="Gợi ý từ danh mục cơ sở đang hoạt động." suggestionType="organization" />
           <Field label="Số điện thoại" value={form.phone || ''} onChange={v => upd('phone', v)} hint="Số điện thoại liên hệ." />
           <Field label="Email" type="email" value={form.email || ''} onChange={v => upd('email', v)} hint="Email công việc." />
           <Field label="Mã chứng chỉ hành nghề" value={form.license || ''} onChange={v => upd('license', v)} hint="Thông tin xác minh chuyên môn." />

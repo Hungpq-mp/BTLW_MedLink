@@ -95,6 +95,8 @@ Lần gọi API đầu tiên sẽ tự tạo schema và seed dữ liệu demo (k
 curl http://localhost:3000/api/health      # {"ok":true,"database":...}
 ```
 
+Mỗi lần ứng dụng khởi tạo kết nối database, seed cũng tạo thêm 15 bệnh viện, 15 nhà thuốc và 45 sản phẩm demo, kèm danh mục thuốc, lô, giá, nhà cung cấp, phiếu nhập và tồn kho. Chạy lại seed bằng cách khởi động lại ứng dụng. Các địa chỉ, điện thoại, giấy phép và tọa độ trong nhóm này là dữ liệu mô phỏng; tọa độ chỉ đại diện khu vực, không dùng để dẫn đường ngoài đời. Có thể kiểm tra kết quả bằng `scripts/verify-healthcare-demo-seed.sql`.
+
 ### 5. (Tùy chọn) Chạy OCR server
 
 Chỉ cần khi dùng tính năng nhận dạng đơn thuốc. Xem [OCR server](#ocr-server-nhận-dạng-đơn-thuốc).
@@ -102,9 +104,10 @@ Chỉ cần khi dùng tính năng nhận dạng đơn thuốc. Xem [OCR server](
 ## Đăng nhập lần đầu và tài khoản kiểm thử
 
 - **Quản trị viên đầu tiên**: khai báo đủ ba biến `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` trong `.env.local`, rồi khởi động (hoặc khởi động lại) ứng dụng để seed tạo tài khoản, sau đó đăng nhập tại `/auth`. Seed chỉ tạo tài khoản nếu chưa có; đổi biến môi trường về sau **không** đặt lại mật khẩu đang dùng.
-- **Tài khoản bệnh viện và nhân viên** được duyệt/tạo mới dùng mật khẩu ban đầu là `HOSPITAL_INITIAL_PASSWORD`. Họ phải đổi mật khẩu ở lần đăng nhập đầu tiên; API nghiệp vụ bị khóa cho đến khi đổi xong.
+- **Tài khoản bệnh viện, nhà thuốc và nhân viên** được duyệt/tạo mới dùng mật khẩu ban đầu là `HOSPITAL_INITIAL_PASSWORD`. Họ phải đổi mật khẩu ở lần đăng nhập đầu tiên; API nghiệp vụ bị khóa cho đến khi đổi xong.
 - **Tài khoản kiểm thử (chỉ development)**: đặt `SEED_TEST_ACCOUNTS=true` để tạo `hospital_test`, `staff_test`, `patient_test` cùng một bệnh viện kiểm thử. Cả ba dùng `HOSPITAL_INITIAL_PASSWORD`; tài khoản bệnh viện và nhân viên phải đổi mật khẩu lần đầu. Seed này không chạy ở production (bật sẽ báo lỗi) và không ghi đè mật khẩu đã đổi.
-- **Đăng ký cơ sở y tế / nhân viên mới**: người dùng gửi đơn tại `/professional-access` và `/hospital-registration`, quản trị viên hoặc quản trị bệnh viện duyệt.
+- **Tài khoản bệnh viện và nhà thuốc demo**: seed tạo 15 tài khoản quản trị bệnh viện (`hospital_01` đến `hospital_15`) và 15 tài khoản dược sĩ quản trị nhà thuốc (`pharmacy_01` đến `pharmacy_15`). Mật khẩu lấy từ `DEMO_ACCOUNT_PASSWORD`, sau đó `HOSPITAL_INITIAL_PASSWORD`; khi không khai báo biến nào trong development, mật khẩu mặc định là `MedLink@2026`. Tài khoản mới bắt buộc đổi mật khẩu lần đầu và seed không ghi đè mật khẩu đã đổi.
+- **Đăng ký cơ sở y tế / nhân viên mới**: người dùng gửi đơn tại `/professional-access`, `/hospital-registration` hoặc `/pharmacy-registration`. Quản trị viên duyệt hồ sơ bệnh viện/nhà thuốc; quản trị viên hoặc quản trị bệnh viện duyệt nhân viên.
 
 ## OCR server (nhận dạng đơn thuốc)
 
@@ -223,11 +226,12 @@ Khai báo trong `.env.local` (mẫu ở `.env.example`). Biến không có tiề
 | `JWT_SECRET` | server | **Bắt buộc ở production** (dev có giá trị mặc định) |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` | server | Cần khai báo cùng nhau để tạo super admin đầu tiên; mật khẩu tối thiểu 8 ký tự |
 | `BOOTSTRAP_ADMIN_NAME` | server | Tên hiển thị (mặc định `System Administrator`) |
-| `HOSPITAL_INITIAL_PASSWORD` | server | Mật khẩu ban đầu cho tài khoản bệnh viện/nhân viên; tối thiểu 8 ký tự, không commit giá trị thật |
+| `HOSPITAL_INITIAL_PASSWORD` | server | Mật khẩu ban đầu cho tài khoản bệnh viện/nhà thuốc/nhân viên; tối thiểu 8 ký tự, không commit giá trị thật |
 | `SEED_TEST_ACCOUNTS` | server | Bật/tắt tạo tài khoản kiểm thử; chỉ dùng development, mặc định tắt |
 | `APP_URL` | server | Gốc URL dùng trong email đặt lại mật khẩu (mặc định `http://localhost:3000`) |
 | `COOKIE_SECURE` | server | `true` khi chạy HTTPS |
-| `EMERGENCY_PHONE` | server | Số điện thoại cấp cứu hiển thị cho người dùng |
+| `EMERGENCY_PHONE` | server | Số điện thoại đội điều phối dùng để gọi bác sĩ/xe cứu thương |
+| `NEXT_PUBLIC_EMERGENCY_PHONE` | client | Số thử nút gọi SOS khi chạy `pnpm dev`; để trống dùng 115, production luôn dùng 115 |
 | `VIETMAP_API_KEY` | server | Key Vietmap Route, Reverse, Geocode và Place API |
 | `NEXT_PUBLIC_VIETMAP_TILEMAP_API_KEY` | client | Key tile map (trước là `VITE_VIETMAP_TILEMAP_API_KEY`); được nhúng vào bundle trình duyệt |
 | `GROQ_API_KEY` | server | Key Groq cho trợ lý sức khỏe; thiếu key thì chatbot báo lỗi |
@@ -294,7 +298,7 @@ src/
   app/
     layout.tsx, page.tsx, not-found.tsx
     auth/ (page, forgot/, reset/, change-password/)
-    professional-access/  hospital-registration/  hospital-admin/
+    professional-access/  hospital-registration/  pharmacy-registration/  hospital-admin/
     dashboard/  admin/  patient/
     api/                      ← thay cho backend/src/routes/*.js
   views/                      ← các trang cũ (pages/*.tsx), là Client Components

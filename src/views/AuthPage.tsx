@@ -85,7 +85,7 @@ export default function AuthPage({ mode, setMode, onLogin, onContact, goHome }: 
   const proEntry = (
     <button type="button" className="professional-entry" onClick={onContact}>
       <span className="pro-icon"><Stethoscope size={18} /></span>
-      <span><b>Dành cho bác sĩ / dược sĩ / bệnh viện</b><small>Liên hệ quản trị viên để đăng ký tài khoản chuyên môn</small></span>
+      <span><b>Dành cho nhân viên y tế / cơ sở y tế</b><small>Gửi yêu cầu chuyên môn hoặc đăng ký bệnh viện, nhà thuốc</small></span>
       <ArrowRight size={17} />
     </button>
   );

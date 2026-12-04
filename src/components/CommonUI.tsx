@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Activity, CircleHelp, Eye, EyeOff, ArrowRight, Menu, type LucideIcon } from 'lucide-react';
+import { api } from '@/lib/api';
 
 interface LogoProps {
   light?: boolean;
@@ -25,6 +26,7 @@ interface FieldProps {
   as?: 'input' | 'select' | 'textarea';
   options?: string[];
   rows?: number;
+  suggestionType?: 'drug' | 'organization';
 }
 
 interface TopNavProps {
@@ -78,10 +80,44 @@ export function Field({
   icon: Icon,
   as = 'input',
   options = [],
-  rows = 3
+  rows = 3,
+  suggestionType,
 }: FieldProps) {
   const [show, setShow] = useState(false);
   const [focus, setFocus] = useState(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestionError, setSuggestionError] = useState('');
+  const listId = `field-suggestions-${useId().replace(/:/g, '')}`;
+  const searchValue = typeof value === 'string' ? value.trim() : '';
+
+  useEffect(() => {
+    if (!suggestionType || as !== 'input' || type !== 'text' || searchValue.length < 2) {
+      setSuggestions([]);
+      setSuggestionError('');
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api.catalog.suggestions(suggestionType, searchValue)
+        .then((results) => {
+          if (cancelled) return;
+          setSuggestions(results);
+          setSuggestionError('');
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setSuggestions([]);
+          setSuggestionError('Không thể tải gợi ý; bạn vẫn có thể nhập tên thủ công.');
+        });
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [as, searchValue, suggestionType, type]);
+
   const common = {
     value,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -105,7 +141,18 @@ export function Field({
         ) : as === 'textarea' ? (
           <textarea {...common} rows={rows} />
         ) : (
-          <input {...common} type={type === 'password' ? (show ? 'text' : 'password') : type} />
+          <>
+            <input
+              {...common}
+              type={type === 'password' ? (show ? 'text' : 'password') : type}
+              list={suggestionType ? listId : undefined}
+            />
+            {suggestionType && (
+              <datalist id={listId}>
+                {suggestions.map((suggestion) => <option value={suggestion} key={suggestion} />)}
+              </datalist>
+            )}
+          </>
         )}
         {type === 'password' && (
           <button type="button" className="field-eye" onClick={() => setShow(!show)}>
@@ -114,6 +161,7 @@ export function Field({
         )}
       </span>
       {hint && <span className="field-hint"><CircleHelp size={12} />{hint}</span>}
+      {suggestionError && <span className="field-hint" role="status">{suggestionError}</span>}
     </label>
   );
 }

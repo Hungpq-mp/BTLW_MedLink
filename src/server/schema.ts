@@ -450,6 +450,41 @@ CREATE TABLE IF NOT EXISTS pharmacy.pharmacy (
   CHECK (status <> 'active' OR location IS NOT NULL)
 );
 
+CREATE TABLE IF NOT EXISTS core.pharmacy_application (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference_code text NOT NULL UNIQUE,
+  pharmacy_name text NOT NULL,
+  license_no text NOT NULL,
+  address_text text NOT NULL,
+  phone text,
+  contact_email text NOT NULL,
+  representative_name text NOT NULL,
+  representative_phone text,
+  responsible_license_no text NOT NULL,
+  requested_username text NOT NULL,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','approved','rejected','cancelled')),
+  pharmacy_id uuid REFERENCES pharmacy.pharmacy(id),
+  representative_user_id uuid REFERENCES core.app_user(id),
+  rejection_reason text,
+  reviewed_by uuid REFERENCES core.app_user(id),
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pharmacy_application_username_lower
+  ON core.pharmacy_application (lower(requested_username))
+  WHERE status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pharmacy_application_email_pending
+  ON core.pharmacy_application (lower(contact_email))
+  WHERE status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pharmacy_application_phone_pending
+  ON core.pharmacy_application (representative_phone)
+  WHERE status = 'pending' AND representative_phone IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_pharmacy_application_status
+  ON core.pharmacy_application(status, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS pharmacy.manufacturer (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL,

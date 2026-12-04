@@ -9,6 +9,7 @@ export default function Page() {
     <ContactAdminPage
       back={() => router.push('/auth')}
       registerHospital={() => router.push('/hospital-registration')}
+      registerPharmacy={() => router.push('/pharmacy-registration')}
     />
   );
 }

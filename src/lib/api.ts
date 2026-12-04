@@ -9,9 +9,12 @@ import type {
   HospitalJoinRequest,
   HospitalMember,
   Medicine,
+  PharmacyApplication,
   PrescriptionOcrResult,
   PrescriptionMedicine,
   RequestStatus,
+  SaleInvoice,
+  SaleProduct,
   ShareRequest,
   User,
   UserStatus,
@@ -103,6 +106,8 @@ interface ChatMessage {
   content: string;
 }
 
+type CatalogSuggestionType = 'drug' | 'organization';
+
 export const api = {
   health: () => request<{ ok: boolean; database: boolean }>('/health'),
 
@@ -135,6 +140,13 @@ export const api = {
       request<ApiPayload>(`/hospital-applications?referenceCode=${encodeURIComponent(referenceCode)}`),
   },
 
+  pharmacyApplications: {
+    submit: (payload: ApiPayload) =>
+      request<{ referenceCode: string; status: string }>('/pharmacy-applications', { method: 'POST', body: payload }),
+    lookup: (referenceCode: string) =>
+      request<ApiPayload>(`/pharmacy-applications?referenceCode=${encodeURIComponent(referenceCode)}`),
+  },
+
   hospitalAdmin: {
     members: () => request<HospitalMember[]>('/hospital-admin/members'),
     createMember: (payload: ApiPayload) =>
@@ -158,6 +170,24 @@ export const api = {
       request<Medicine>(`/medicines/${id}`, { method: 'PATCH', body: payload }),
     remove: (id: string) =>
       request<{ ok: boolean }>(`/medicines/${id}`, { method: 'DELETE' }),
+  },
+
+  catalog: {
+    suggestions: (type: CatalogSuggestionType, query: string) =>
+      request<string[]>(`/catalog/suggestions?type=${type}&q=${encodeURIComponent(query)}`),
+  },
+
+  sales: {
+    list: () => request<SaleInvoice[]>('/sales'),
+    products: () => request<SaleProduct[]>('/sales/products'),
+    create: (payload: {
+      customerName?: string;
+      discount?: number;
+      paymentMethod: 'cash' | 'vietqr';
+      items: Array<{ medicineId: string; unitId: string; quantity: number }>;
+    }) => request<SaleInvoice>('/sales', { method: 'POST', body: payload }),
+    confirmPayment: (id: string) =>
+      request<{ ok: boolean }>(`/sales/${id}`, { method: 'PATCH', body: { action: 'confirm_vietqr' } }),
   },
 
   prescription: {
@@ -195,6 +225,11 @@ export const api = {
       request<Emergency>('/emergencies', { method: 'POST', body: payload }),
     update: (id: string, payload: ApiPayload) =>
       request<Emergency>(`/emergencies/${id}`, { method: 'PATCH', body: payload }),
+    updateLocation: (id: string, payload: { lat: number; lng: number; accuracy: number }) =>
+      request<{ ok: boolean; lat: number; lng: number; accuracy: number }>(
+        `/emergencies/${id}/location`,
+        { method: 'POST', body: payload },
+      ),
   },
 
   hospitals: {
@@ -252,6 +287,13 @@ export const api = {
     hospitals: () => request<Hospital[]>('/admin/hospitals'),
     hospitalApplications: () =>
       request<HospitalApplication[]>('/admin/hospital-applications?status=pending'),
+    pharmacyApplications: () =>
+      request<PharmacyApplication[]>('/admin/pharmacy-applications?status=pending'),
+    decidePharmacyApplication: (id: string, action: 'approve' | 'reject', reason?: string) =>
+      request<PharmacyApplication>(`/admin/pharmacy-applications/${id}`, {
+        method: 'PATCH',
+        body: { action, reason },
+      }),
     approvedHospitalsMissingFacility: () =>
       request<HospitalApplication[]>('/admin/hospital-applications?status=missing_facility'),
     decideHospitalApplication: (id: string, action: 'approve' | 'reject', reason?: string) =>

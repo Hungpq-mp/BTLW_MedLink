@@ -368,7 +368,11 @@ export default function HospitalAdminPage() {
               <button className={styles.iconButton} aria-label="Đóng" onClick={() => setDepartmentModalOpen(false)}><X size={18} /></button>
             </div>
             <form className={styles.form} onSubmit={createDepartment}>
-              <label>Tên khoa/phòng<input required value={departmentForm.name} onChange={(e) => setDepartmentForm({ ...departmentForm, name: e.target.value })} /></label>
+              <label>Tên khoa/phòng<input required list="hospital-department-name-suggestions" value={departmentForm.name} onChange={(e) => setDepartmentForm({ ...departmentForm, name: e.target.value })} />
+                <datalist id="hospital-department-name-suggestions">
+                  {departments.map((department) => <option value={department.name} key={department.id} />)}
+                </datalist>
+              </label>
               <label>Mã khoa/phòng<input value={departmentForm.code} onChange={(e) => setDepartmentForm({ ...departmentForm, code: e.target.value })} /></label>
               <label>Mô tả<textarea rows={3} value={departmentForm.description} onChange={(e) => setDepartmentForm({ ...departmentForm, description: e.target.value })} /></label>
               <div className={styles.modalActions}>

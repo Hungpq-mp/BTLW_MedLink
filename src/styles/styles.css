@@ -1277,6 +1277,88 @@
    color: #6ba79a
  }
 
+ .contact-org-actions {
+   display: grid;
+   gap: 11px;
+   max-width: 370px;
+   margin-top: 24px
+ }
+
+ .contact-org-button {
+   display: grid;
+   grid-template-columns: 42px minmax(0, 1fr) 32px;
+   align-items: center;
+   gap: 12px;
+   width: 100%;
+   min-height: 72px;
+   padding: 13px 15px;
+   border: 1px solid #d8e8e3;
+   border-radius: 15px;
+   background: linear-gradient(135deg, #fff 20%, #f7fbf9);
+   color: var(--ink);
+   text-align: left;
+   box-shadow: 0 7px 20px #173e420b;
+   cursor: pointer;
+   transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease
+ }
+
+ .contact-org-button:hover {
+   transform: translateY(-2px);
+   border-color: #9dc9bd;
+   background: linear-gradient(135deg, #fff 10%, #eff8f4);
+   box-shadow: 0 12px 24px #173e4215
+ }
+
+ .contact-org-button:focus-visible {
+   outline: 3px solid #0d686b40;
+   outline-offset: 3px
+ }
+
+ .contact-org-icon {
+   display: grid;
+   width: 42px;
+   height: 42px;
+   place-items: center;
+   border: 1px solid #dcece7;
+   border-radius: 13px;
+   background: #eaf5f1;
+   color: var(--teal)
+ }
+
+ .contact-org-copy {
+   display: grid;
+   gap: 4px
+ }
+
+ .contact-org-copy b {
+   color: var(--ink);
+   font-size: 13px;
+   font-weight: 750
+ }
+
+ .contact-org-copy small {
+   color: #738985;
+   font-size: 10px;
+   line-height: 1.4
+ }
+
+ .contact-org-arrow {
+   display: grid;
+   width: 32px;
+   height: 32px;
+   place-items: center;
+   border-radius: 50%;
+   background: #eaf5f1;
+   color: var(--teal);
+   transition: transform .2s ease, background .2s ease, color .2s ease
+ }
+
+ .contact-org-button:hover .contact-org-arrow {
+   transform: translateX(2px);
+   background: var(--teal);
+   color: #fff
+ }
+
  .contact-card {
    background: white;
    padding: 30px;
@@ -4074,6 +4156,207 @@
    }
  }
 
+
+ /* Invoice and VietQR */
+ .invoice-layout {
+   display: grid;
+   grid-template-columns: minmax(0, 1.45fr) minmax(300px, .55fr);
+   gap: 18px;
+ }
+
+ .invoice-form-panel,
+ .invoice-preview {
+   min-height: 520px;
+ }
+
+ .invoice-form {
+   display: flex;
+   flex-direction: column;
+   gap: 14px;
+ }
+
+ .invoice-lines {
+   border: 1px solid #e3ece9;
+   border-radius: 12px;
+   padding: 12px;
+   overflow-x: auto;
+ }
+
+ .invoice-lines-head,
+ .invoice-line {
+   display: grid;
+   grid-template-columns: minmax(160px, 1fr) 120px 82px 105px 36px;
+   gap: 8px;
+   align-items: center;
+   min-width: 580px;
+ }
+
+ .invoice-lines-head {
+   margin-bottom: 8px;
+   color: #71898a;
+   font-size: 10px;
+ }
+
+ .invoice-line {
+   margin-top: 8px;
+ }
+
+ .invoice-line select,
+ .invoice-line input,
+ .invoice-form select,
+ .invoice-form input {
+   width: 100%;
+   border: 1px solid #d8e5e1;
+   border-radius: 9px;
+   background: #fff;
+   color: #183f43;
+   padding: 10px 11px;
+   font-size: 12px;
+ }
+
+ .invoice-add-line {
+   margin-top: 10px;
+ }
+
+ .invoice-line-price {
+   text-align: right;
+   font-size: 11px;
+   white-space: nowrap;
+ }
+
+ .invoice-total,
+ .invoice-preview-total {
+   display: grid;
+   grid-template-columns: 1fr auto;
+   gap: 8px;
+   align-items: center;
+   background: #f5f9f7;
+   border-radius: 11px;
+   padding: 14px;
+   font-size: 12px;
+ }
+
+ .invoice-total strong,
+ .invoice-preview-total strong {
+   color: var(--teal);
+   font-size: 18px;
+ }
+
+ .invoice-grand-total {
+   padding-top: 8px;
+   border-top: 1px solid #dfe9e5;
+ }
+
+ .invoice-preview {
+   display: flex;
+   flex-direction: column;
+ }
+
+ .invoice-preview-head {
+   display: flex;
+   justify-content: space-between;
+   align-items: flex-start;
+   gap: 10px;
+ }
+
+ .invoice-preview-head h3 {
+   margin: 5px 0 0;
+   font-size: 16px;
+ }
+
+ .invoice-customer {
+   color: #71898a;
+   font-size: 11px;
+   border-bottom: 1px solid #edf2ef;
+   padding-bottom: 12px;
+ }
+
+ .invoice-preview-items {
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+   font-size: 12px;
+ }
+
+ .invoice-preview-items div {
+   display: flex;
+   justify-content: space-between;
+   gap: 10px;
+ }
+
+ .invoice-preview-items small {
+   color: #71898a;
+ }
+
+ .invoice-preview-total {
+   margin-top: 14px;
+ }
+
+ .vietqr-preview {
+   text-align: center;
+   margin-top: 18px;
+ }
+
+ .vietqr-preview img {
+   width: min(220px, 100%);
+   border: 1px solid #e3ece9;
+   border-radius: 12px;
+ }
+
+ .vietqr-preview p {
+   color: #71898a;
+   font-size: 11px;
+ }
+
+ .qr-fallback {
+   width: 220px;
+   max-width: 100%;
+   aspect-ratio: 1;
+   margin: auto;
+   border: 12px solid #173e42;
+   border-radius: 12px;
+   display: grid;
+   place-content: center;
+   gap: 8px;
+   overflow: hidden;
+   color: #173e42;
+ }
+
+ .qr-fallback span {
+   max-width: 180px;
+   font-size: 9px;
+   word-break: break-all;
+ }
+
+ .payment-success,
+ .invoice-empty-preview {
+   text-align: center;
+   margin: auto;
+   display: grid;
+   justify-items: center;
+   color: #71898a;
+ }
+
+ .payment-success {
+   color: #27765f;
+   margin-top: 24px;
+ }
+
+ .invoice-empty-preview h3 {
+   color: #214a4a;
+   margin: 10px 0 4px;
+ }
+
+ .invoice-empty-preview p {
+   max-width: 260px;
+   line-height: 1.6;
+ }
+
+ @media (max-width: 980px) {
+   .invoice-layout {
+     grid-template-columns: 1fr;
+   }
+ }
 
  /* Wide modal, dispatch patient info & stock unit conversion box */
  .wide-modal {

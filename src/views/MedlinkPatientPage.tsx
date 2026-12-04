@@ -12,7 +12,7 @@ import { api, getErrorMessage } from '@/lib/api'
 import HealthChatbot from '@/components/HealthChatbot'
 import { loadVietmap, vietmapStyleUrl } from '@/components/vietmap'
 import type * as VietmapGL from '@vietmap/vietmap-gl-js/dist/vietmap-gl'
-import type { Medicine, PrescriptionMedicine, RequestStatus, ShareRequest, User } from '@/types'
+import type { Emergency, Hospital, Medicine, PrescriptionMedicine, RequestStatus, ShareRequest, User } from '@/types'
 
 type Section = 'search' | 'share'
 
@@ -266,6 +266,28 @@ function normalizeMedicineName(value: string) {
     .replace(/[^a-z0-9]/g, '')
 }
 
+function getMedicineSuggestions(query: string, medicines: Medicine[]) {
+  const searchTerm = normalizeMedicineName(query.trim())
+  if (!searchTerm) return []
+
+  const uniqueMedicines = new Map<string, string>()
+  for (const medicine of medicines) {
+    const normalizedName = normalizeMedicineName(medicine.name)
+    if (normalizedName.includes(searchTerm) && !uniqueMedicines.has(normalizedName)) {
+      uniqueMedicines.set(normalizedName, medicine.name)
+    }
+  }
+
+  return Array.from(uniqueMedicines.entries())
+    .sort(([nameA], [nameB]) => {
+      const startsA = nameA.startsWith(searchTerm)
+      const startsB = nameB.startsWith(searchTerm)
+      return startsA === startsB ? nameA.localeCompare(nameB) : startsA ? -1 : 1
+    })
+    .slice(0, 6)
+    .map(([, name]) => name)
+}
+
 function matchesMedicineName(left: string, right: string) {
   const a = normalizeMedicineName(left)
   const b = normalizeMedicineName(right)
@@ -326,6 +348,10 @@ function SearchPanel({
   onReservePharmacy: (pharmacyId: string, items: Array<{ medicineId: string; quantity: number; unit: string }>) => Promise<void>
 }) {
   const [query, setQuery] = useState('')
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false)
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1)
+  const [prescriptionSuggestionsOpen, setPrescriptionSuggestionsOpen] = useState<number | null>(null)
+  const [activePrescriptionSuggestion, setActivePrescriptionSuggestion] = useState<{ rowIndex: number; optionIndex: number } | null>(null)
   const [sort, setSort] = useState<'nearest' | 'price' | 'open'>('nearest')
   const [editingPrescription, setEditingPrescription] = useState(false)
   const [draftPrescription, setDraftPrescription] = useState<PrescriptionMedicine[]>([])
@@ -347,6 +373,12 @@ function SearchPanel({
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null)
   const [requestError, setRequestError] = useState<string | null>(null)
   const [locationMessage, setLocationMessage] = useState('')
+  const initialLocationRequested = useRef(false)
+
+  const medicineSuggestions = useMemo(() => {
+    return getMedicineSuggestions(query, medicines)
+  }, [medicines, query])
+  const showMedicineSuggestions = suggestionsOpen && medicineSuggestions.length > 0
 
   const pharmacies = useMemo(() => {
     const searchTerm = normalizeMedicineName(query.trim())
@@ -593,7 +625,7 @@ function SearchPanel({
     }
   }
 
-  const requestLocation = () => {
+  const requestLocation = useCallback(() => {
     setSort('nearest')
     setLocationMessage('')
     if (!navigator.geolocation) {
@@ -605,9 +637,21 @@ function SearchPanel({
       () => setLocationMessage('Chưa lấy được vị trí; kết quả sẽ sắp xếp theo tên nhà thuốc.'),
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     )
-  }
+  }, [])
+
+  useEffect(() => {
+    if (initialLocationRequested.current) return
+    initialLocationRequested.current = true
+    requestLocation()
+  }, [requestLocation])
 
   const reservePharmacy = async (pharmacy: typeof pharmacies[number]) => {
+    if (prescription.length === 0) {
+      if (!editingPrescription) editPrescription()
+      setRequestError('Hãy nhập thuốc bạn muốn đặt giữ, sau đó lưu danh sách để tiếp tục.')
+      return
+    }
+
     const items = pharmacy.reservable.flatMap(({ item, medicine }) =>
       medicine ? [{ medicineId: medicine.id, quantity: item.quantity, unit: item.unit }] : [],
     )
@@ -627,10 +671,66 @@ function SearchPanel({
   return <>
     <header className="panel-heading"><div><p className="eyebrow">MEDLINK · CỘNG ĐỒNG SỨC KHỎE</p><h1>Tìm thuốc</h1></div><button className="emergency-button" onClick={onEmergency}><Siren size={15} /> Cấp cứu</button></header>
     <div className="panel-scroll">
-      <label className="searchbox"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nhập tên thuốc" aria-label="Nhập tên thuốc" /><button type="button" aria-label="Chỉ xem nhà thuốc đang mở" title="Chỉ xem nhà thuốc đang mở" onClick={() => setSort((current) => current === 'open' ? 'nearest' : 'open')}><Filter size={16} /></button></label>
-      <section className="prescription-card" aria-label="Thuốc từ đơn thuốc">
+      <div className="medicine-search">
+        <label className="searchbox"><Search size={16} /><input
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setSuggestionsOpen(true)
+            setActiveSuggestionIndex(-1)
+          }}
+          onFocus={() => setSuggestionsOpen(true)}
+          onBlur={() => {
+            setSuggestionsOpen(false)
+            setActiveSuggestionIndex(-1)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' && medicineSuggestions.length) {
+              event.preventDefault()
+              setSuggestionsOpen(true)
+              setActiveSuggestionIndex((index) => (index + 1) % medicineSuggestions.length)
+            } else if (event.key === 'ArrowUp' && medicineSuggestions.length) {
+              event.preventDefault()
+              setSuggestionsOpen(true)
+              setActiveSuggestionIndex((index) => index <= 0 ? medicineSuggestions.length - 1 : index - 1)
+            } else if (event.key === 'Enter' && activeSuggestionIndex >= 0 && medicineSuggestions[activeSuggestionIndex]) {
+              event.preventDefault()
+              setQuery(medicineSuggestions[activeSuggestionIndex])
+              setSuggestionsOpen(false)
+              setActiveSuggestionIndex(-1)
+            } else if (event.key === 'Escape') {
+              setSuggestionsOpen(false)
+              setActiveSuggestionIndex(-1)
+            }
+          }}
+          placeholder="Nhập tên thuốc"
+          aria-label="Nhập tên thuốc"
+          aria-autocomplete="list"
+          aria-expanded={showMedicineSuggestions}
+          aria-controls="medicine-search-suggestions"
+          aria-activedescendant={activeSuggestionIndex >= 0 ? `medicine-suggestion-${activeSuggestionIndex}` : undefined}
+        /><button type="button" aria-label="Chỉ xem nhà thuốc đang mở" title="Chỉ xem nhà thuốc đang mở" onClick={() => setSort((current) => current === 'open' ? 'nearest' : 'open')}><Filter size={16} /></button></label>
+        {showMedicineSuggestions && <div className="medicine-suggestions" id="medicine-search-suggestions" role="listbox" aria-label="Gợi ý tên thuốc">
+          {medicineSuggestions.map((name, index) => <button
+            type="button"
+            className={`medicine-suggestion ${activeSuggestionIndex === index ? 'active' : ''}`}
+            id={`medicine-suggestion-${index}`}
+            role="option"
+            aria-selected={activeSuggestionIndex === index}
+            key={name}
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseEnter={() => setActiveSuggestionIndex(index)}
+            onClick={() => {
+              setQuery(name)
+              setSuggestionsOpen(false)
+              setActiveSuggestionIndex(-1)
+            }}
+          >{name}</button>)}
+        </div>}
+      </div>
+      <section className="prescription-card" aria-label="Tìm theo đơn">
         <div className="prescription-head">
-          <span><FilePlus2 size={15} /> Thuốc từ đơn thuốc</span>
+          <span><FilePlus2 size={15} /> Tìm theo đơn</span>
           <button
             type="button"
             className="prescription-add-button"
@@ -660,15 +760,94 @@ function SearchPanel({
         </details>}
         {editingPrescription ? <div className="prescription-editor">
           <p className="prescription-ocr-warning">Hãy kiểm tra tên thuốc, số lượng và đơn vị trước khi lưu. OCR có thể nhầm; số lượng không đọc rõ được mặc định là 1.</p>
-          {draftPrescription.map((item, index) => <div className="prescription-edit-row" key={`prescription-${index}`}>
-            <label>Tên thuốc<input value={item.name} maxLength={120} onChange={(event) => setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, name: event.target.value } : row))} placeholder="Ví dụ: Paracetamol 500 mg" /></label>
-            <div className="prescription-edit-quantity">
-              <label>Số lượng<input type="number" min="1" max="10000" value={item.quantity} onChange={(event) => setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: Number(event.target.value) } : row))} /></label>
-              <label>Đơn vị<input value={item.unit} maxLength={24} onChange={(event) => setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, unit: event.target.value } : row))} /></label>
-              <button type="button" className="remove-prescription" aria-label={`Xóa ${item.name || 'thuốc'}`} onClick={() => setDraftPrescription((current) => current.filter((_, rowIndex) => rowIndex !== index))}><X size={14} /></button>
+          {draftPrescription.map((item, index) => {
+            const suggestions = getMedicineSuggestions(item.name, medicines)
+            const showSuggestions = prescriptionSuggestionsOpen === index && suggestions.length > 0
+            return <div className="prescription-edit-row" key={`prescription-${index}`}>
+              <div className="prescription-medicine-search">
+                <label>Tên thuốc<input
+                  autoFocus={index === 0 && prescription.length === 0}
+                  value={item.name}
+                  maxLength={120}
+                  onChange={(event) => {
+                    setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, name: event.target.value } : row))
+                    setPrescriptionSuggestionsOpen(index)
+                    setActivePrescriptionSuggestion(null)
+                  }}
+                  onFocus={() => setPrescriptionSuggestionsOpen(index)}
+                  onBlur={() => {
+                    setPrescriptionSuggestionsOpen(null)
+                    setActivePrescriptionSuggestion(null)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown' && suggestions.length) {
+                      event.preventDefault()
+                      setPrescriptionSuggestionsOpen(index)
+                      setActivePrescriptionSuggestion((active) => ({
+                        rowIndex: index,
+                        optionIndex: active?.rowIndex === index ? (active.optionIndex + 1) % suggestions.length : 0,
+                      }))
+                    } else if (event.key === 'ArrowUp' && suggestions.length) {
+                      event.preventDefault()
+                      setPrescriptionSuggestionsOpen(index)
+                      setActivePrescriptionSuggestion((active) => ({
+                        rowIndex: index,
+                        optionIndex: active?.rowIndex === index
+                          ? active.optionIndex <= 0 ? suggestions.length - 1 : active.optionIndex - 1
+                          : suggestions.length - 1,
+                      }))
+                    } else if (event.key === 'Enter'
+                      && activePrescriptionSuggestion?.rowIndex === index
+                      && suggestions[activePrescriptionSuggestion.optionIndex]) {
+                      event.preventDefault()
+                      const selectedName = suggestions[activePrescriptionSuggestion.optionIndex]
+                      setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, name: selectedName } : row))
+                      setPrescriptionSuggestionsOpen(null)
+                      setActivePrescriptionSuggestion(null)
+                    } else if (event.key === 'Escape') {
+                      setPrescriptionSuggestionsOpen(null)
+                      setActivePrescriptionSuggestion(null)
+                    }
+                  }}
+                  placeholder="Ví dụ: Paracetamol 500 mg"
+                  aria-autocomplete="list"
+                  aria-expanded={showSuggestions}
+                  aria-controls={`prescription-medicine-suggestions-${index}`}
+                  aria-activedescendant={activePrescriptionSuggestion?.rowIndex === index
+                    ? `prescription-medicine-suggestion-${index}-${activePrescriptionSuggestion.optionIndex}`
+                    : undefined}
+                /></label>
+                {showSuggestions && <div
+                  className="medicine-suggestions prescription-medicine-suggestions"
+                  id={`prescription-medicine-suggestions-${index}`}
+                  role="listbox"
+                  aria-label="Gợi ý tên thuốc"
+                >
+                  {suggestions.map((name, suggestionIndex) => <button
+                    type="button"
+                    className={`medicine-suggestion ${activePrescriptionSuggestion?.rowIndex === index && activePrescriptionSuggestion.optionIndex === suggestionIndex ? 'active' : ''}`}
+                    id={`prescription-medicine-suggestion-${index}-${suggestionIndex}`}
+                    role="option"
+                    aria-selected={activePrescriptionSuggestion?.rowIndex === index && activePrescriptionSuggestion.optionIndex === suggestionIndex}
+                    key={name}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActivePrescriptionSuggestion({ rowIndex: index, optionIndex: suggestionIndex })}
+                    onClick={() => {
+                      setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, name } : row))
+                      setPrescriptionSuggestionsOpen(null)
+                      setActivePrescriptionSuggestion(null)
+                    }}
+                  >{name}</button>)}
+                </div>}
+              </div>
+              <div className="prescription-edit-quantity">
+                <label>Số lượng<input type="number" min="1" max="10000" value={item.quantity} onChange={(event) => setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: Number(event.target.value) } : row))} /></label>
+                <label>Đơn vị<input value={item.unit} maxLength={24} onChange={(event) => setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, unit: event.target.value } : row))} /></label>
+                <button type="button" className="remove-prescription" aria-label={`Xóa ${item.name || 'thuốc'}`} onClick={() => setDraftPrescription((current) => current.filter((_, rowIndex) => rowIndex !== index))}><X size={14} /></button>
+              </div>
+              <label className="prescription-required"><input type="checkbox" checked={item.prescriptionRequired} onChange={(event) => setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, prescriptionRequired: event.target.checked } : row))} /> Thuốc kê đơn</label>
             </div>
-            <label className="prescription-required"><input type="checkbox" checked={item.prescriptionRequired} onChange={(event) => setDraftPrescription((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, prescriptionRequired: event.target.checked } : row))} /> Thuốc kê đơn</label>
-          </div>)}
+          })}
           <div className="prescription-editor-actions">
             <button type="button" className="secondary-action" disabled={draftPrescription.length >= 30} onClick={() => setDraftPrescription((current) => [...current, { name: '', quantity: 1, unit: 'viên', prescriptionRequired: false }])}><Plus size={13} /> Thêm thuốc</button>
             <button type="button" className="primary-action" disabled={savingPrescription || recognizingPrescription} onClick={() => void savePrescription()}>{savingPrescription ? 'Đang lưu…' : recognizingPrescription ? 'Đang nhận dạng…' : 'Lưu danh sách'}</button>
@@ -711,7 +890,7 @@ function SearchPanel({
       {requestError && <p className="api-error" role="alert">{requestError}</p>}
       {error && <p className="api-error" role="alert">{error}</p>}
       {locationMessage && <p className="location-message">{locationMessage}</p>}
-      <div className="result-count">{loading ? 'Đang tìm nhà thuốc…' : prescription.length ? `${sortedPharmacies.length} nhà thuốc có thuốc trong đơn` : `${sortedPharmacies.length} nhà thuốc có thuốc sẵn`}</div>
+      <div className="result-count">{loading ? 'Đang tìm nhà thuốc…' : prescription.length ? `${sortedPharmacies.length} nhà thuốc có thuốc trong đơn` : userLocation && !query.trim() ? `${sortedPharmacies.length} nhà thuốc gần bạn có thuốc sẵn` : `${sortedPharmacies.length} nhà thuốc có thuốc sẵn`}</div>
       {!loading && !error && sortedPharmacies.length === 0 && <p className="empty-results">{sort === 'open' ? 'Không có nhà thuốc nào được xác nhận đang mở.' : query ? 'Không tìm thấy nhà thuốc có thuốc phù hợp.' : 'Chưa có nhà thuốc nào có mặt hàng phù hợp.'}</p>}
       <div className="pharmacy-list">{sortedPharmacies.map((pharmacy, index) => {
         const complete = pharmacy.required.length > 0
@@ -745,7 +924,7 @@ function SearchPanel({
           <div className="pharmacy-bottom"><span className="stock-ok"><Check size={13} /> {formattedPrice ? pharmacy.required.length > 0 ? 'Giá theo đơn' : 'Giá thấp nhất' : 'Giá chưa cập nhật'}</span><span className="price">{formattedPrice || 'Liên hệ nhà thuốc'}</span></div>
           <p className="updated">{pharmacy.medicines[0]?.stock_updated_at ? `Tồn kho cập nhật ${new Date(pharmacy.medicines[0].stock_updated_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'Tồn kho chưa có thời gian cập nhật'}</p>
           <div className="card-actions">
-            <button className="primary-action" disabled={!reserveItems.length || !complete || submittingPharmacy === pharmacy.id || reservedPharmacies.includes(pharmacy.id)} onClick={() => void reservePharmacy(pharmacy)}>
+            <button className="primary-action" disabled={(prescription.length > 0 && (!reserveItems.length || !complete)) || submittingPharmacy === pharmacy.id || reservedPharmacies.includes(pharmacy.id)} onClick={() => void reservePharmacy(pharmacy)}>
               {reservedPharmacies.includes(pharmacy.id) ? <><Check size={14} /> Đã gửi yêu cầu</> : submittingPharmacy === pharmacy.id ? 'Đang gửi…' : 'Đặt giữ thuốc'}
             </button>
             {pharmacy.lat != null && pharmacy.lng != null && <a className="secondary-action" href={`https://www.google.com/maps/dir/?api=1&destination=${pharmacy.lat},${pharmacy.lng}`} target="_blank" rel="noreferrer"><Navigation size={14} /> Chỉ đường</a>}
@@ -787,6 +966,10 @@ function SharePanel({
     && medicine.owner_id !== userId
     && `${medicine.name} ${medicine.form || ''}`.toLowerCase().includes(query.trim().toLowerCase()),
   ), [medicines, query, userId])
+  const donationSuggestions = useMemo(
+    () => getMedicineSuggestions(donation.name, medicines),
+    [donation.name, medicines],
+  )
   const myRequests = requests.filter((request) => request.requester_id === userId)
   const incomingRequests = requests.filter((request) => request.owner_id === userId && request.requester_id !== userId)
 
@@ -849,7 +1032,11 @@ function SharePanel({
         <p className="privacy-note"><span>▣</span> Thông tin vị trí cá nhân không được hiển thị trong danh sách.</p>
       </> : <form className="give-form" onSubmit={(event) => void submitDonation(event)}>
         <div className="form-icon"><HeartPulse size={21} /></div><h2>Chia sẻ thuốc an toàn</h2><p>Chỉ chia sẻ thuốc không kê đơn, còn nguyên bao bì và hạn dùng ít nhất 3 tháng.</p>
-        <label>Tên thuốc<input required maxLength={120} value={donation.name} onChange={(event) => setDonation((value) => ({ ...value, name: event.target.value }))} placeholder="Ví dụ: Paracetamol 500mg" /></label>
+        <label>Tên thuốc<input required maxLength={120} list="donation-medicine-suggestions" value={donation.name} onChange={(event) => setDonation((value) => ({ ...value, name: event.target.value }))} placeholder="Ví dụ: Paracetamol 500mg" />
+          <datalist id="donation-medicine-suggestions">
+            {donationSuggestions.map((name) => <option value={name} key={name} />)}
+          </datalist>
+        </label>
         <div className="form-two"><label>Số lượng<input required type="number" min="1" step="1" value={donation.quantity} onChange={(event) => setDonation((value) => ({ ...value, quantity: event.target.value }))} /></label><label>Hạn sử dụng<input required type="date" value={donation.expiry} onChange={(event) => setDonation((value) => ({ ...value, expiry: event.target.value }))} /></label></div>
         <label>Ghi chú<textarea maxLength={500} value={donation.notes} onChange={(event) => setDonation((value) => ({ ...value, notes: event.target.value }))} placeholder="Tình trạng bao bì, cách nhận thuốc..." /></label>
         <label className="safety-check"><input required type="checkbox" checked={donation.safetyConfirmed} onChange={(event) => setDonation((value) => ({ ...value, safetyConfirmed: event.target.checked }))} /><span>Tôi xác nhận thuốc không kê đơn, còn nguyên bao bì và hạn dùng trên 3 tháng.</span></label>
@@ -888,6 +1075,15 @@ const core = {
     emergency_numbers: [{ number: '115', label: 'Cấp cứu y tế' }],
   },
 }
+
+const testEmergencyNumber = process.env.NODE_ENV === 'development'
+  ? process.env.NEXT_PUBLIC_EMERGENCY_PHONE?.trim()
+  : undefined
+if (testEmergencyNumber && !/^\+?\d[\d\s()-]{2,23}$/.test(testEmergencyNumber)) {
+  throw new Error('NEXT_PUBLIC_EMERGENCY_PHONE must be a valid phone number in development.')
+}
+const emergencyNumber = testEmergencyNumber || core.region.emergency_numbers[0].number
+const emergencyTelNumber = emergencyNumber.replace(/[\s()-]/g, '')
 
 type CurrentLocation = {
   status: 'loading' | 'ready' | 'inaccurate' | 'unavailable'
@@ -931,13 +1127,23 @@ function getBrowserPosition() {
 }
 
 function EmergencyPanel({ onClose }: { onClose: () => void }) {
-  const [stage, setStage] = useState<'home' | 'contacts' | 'firstaid' | 'triage'>('home')
+  const [stage, setStage] = useState<'home' | 'contacts' | 'firstaid' | 'triage' | 'request' | 'sent'>('home')
   const [location, setLocation] = useState<CurrentLocation>({ status: 'loading' })
   const [manualAddress, setManualAddress] = useState('')
+  const [note, setNote] = useState('')
+  const [sendingSOS, setSendingSOS] = useState(false)
+  const [sentEmergency, setSentEmergency] = useState<Emergency | null>(null)
+  const [nearbyHospitals, setNearbyHospitals] = useState<Hospital[]>([])
+  const [nearbyLoading, setNearbyLoading] = useState(false)
+  const [nearbyError, setNearbyError] = useState('')
+  const [ageGroup, setAgeGroup] = useState<'child' | 'adult' | 'elderly'>('adult')
+  const [conscious, setConscious] = useState<'yes' | 'no' | 'unknown'>('yes')
+  const [breathing, setBreathing] = useState<'yes' | 'no' | 'unknown'>('yes')
+  const [heavyBleeding, setHeavyBleeding] = useState<'yes' | 'no' | 'unknown'>('no')
+  const [reasonCode, setReasonCode] = useState('')
   const locationRequestId = useRef(0)
   const [holding, setHolding] = useState(false)
   const holdTimer = useRef<number | null>(null)
-  const emergencyNumber = core.region.emergency_numbers[0].number
 
   const requestLocation = useCallback(async () => {
     const requestId = ++locationRequestId.current
@@ -952,6 +1158,8 @@ function EmergencyPanel({ onClose }: { onClose: () => void }) {
       if (coords.accuracy > MAX_PRECISE_LOCATION_ACCURACY_METERS) {
         setLocation({
           status: 'inaccurate',
+          latitude: coords.latitude,
+          longitude: coords.longitude,
           accuracy: coords.accuracy,
           error: `GPS chỉ ước tính vị trí với sai số ±${Math.round(coords.accuracy)} m; địa chỉ gần đó có thể không phải vị trí của bạn. Hãy bật GPS hoặc thử trên điện thoại.`,
         })
@@ -979,13 +1187,91 @@ function EmergencyPanel({ onClose }: { onClose: () => void }) {
     void requestLocation()
   }, [requestLocation])
 
+  const createSOS = useCallback(async (alsoCall = false) => {
+    if (location.status !== 'ready' && location.status !== 'inaccurate') {
+      setNearbyError('Cần xác định vị trí trước khi gửi ca cấp cứu.')
+      if (alsoCall) window.location.href = `tel:${emergencyTelNumber}`
+      return null
+    }
+    if (location.latitude === undefined || location.longitude === undefined) return null
+    if (sendingSOS) return null
+    setSendingSOS(true)
+    setNearbyError('')
+    try {
+      const created = await api.emergencies.create({
+        lat: location.latitude,
+        lng: location.longitude,
+        note: note.trim() || undefined,
+        locationAccuracy: location.accuracy,
+        addressText: location.address,
+        ageGroup,
+        conscious,
+        breathing,
+        heavyBleeding,
+        reasonCode: reasonCode.trim() || undefined,
+        riskLevel: reasonCode === 'drowning' || conscious === 'no' || breathing === 'no' || heavyBleeding === 'yes'
+          ? 'red'
+          : 'yellow',
+      })
+      setSentEmergency(created)
+      setStage('sent')
+      if (alsoCall) window.location.href = `tel:${emergencyTelNumber}`
+      return created
+    } catch (error: unknown) {
+      setNearbyError(getErrorMessage(error))
+      if (alsoCall) window.location.href = `tel:${emergencyTelNumber}`
+      return null
+    } finally {
+      setSendingSOS(false)
+    }
+  }, [location, note, sendingSOS, ageGroup, conscious, breathing, heavyBleeding, reasonCode])
+
+  const loadNearbyHospitals = useCallback(async () => {
+    if (location.status !== 'ready' && location.status !== 'inaccurate') return
+    if (location.latitude === undefined || location.longitude === undefined) return
+    setNearbyLoading(true)
+    setNearbyError('')
+    try {
+      const hospitals = await api.hospitals.list(location.latitude, location.longitude, 50000)
+      setNearbyHospitals(hospitals)
+    } catch (error: unknown) {
+      setNearbyError(getErrorMessage(error))
+    } finally {
+      setNearbyLoading(false)
+    }
+  }, [location])
+
+  useEffect(() => {
+    if (stage === 'triage') void loadNearbyHospitals()
+  }, [stage, loadNearbyHospitals])
+
+  useEffect(() => {
+    if (!sentEmergency || stage !== 'sent' || !navigator.geolocation) return undefined
+    let lastSentAt = 0
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const now = Date.now()
+        if (now - lastSentAt < 10000) return
+        lastSentAt = now
+        void api.emergencies.updateLocation(sentEmergency.id, {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+        }).catch(() => undefined)
+      },
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 15000 },
+    )
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [sentEmergency, stage])
+
   const startCallHold = () => {
     if (holdTimer.current !== null) return
     setHolding(true)
     holdTimer.current = window.setTimeout(() => {
       holdTimer.current = null
       setHolding(false)
-      window.location.href = `tel:${emergencyNumber}`
+      void createSOS(true)
     }, 2000)
   }
 
@@ -1032,20 +1318,144 @@ function EmergencyPanel({ onClose }: { onClose: () => void }) {
         <div className="contacts-status"><UserRound size={18} /><span><b>Người thân</b><small>Chưa có danh bạ được kết nối</small></span><span className="contact-count">Chưa xác định</span></div>
         <p className="contacts-note">Thông báo người thân chưa được bật; không có tin nhắn nào được gửi từ ứng dụng.</p>
         <div className="next-steps-label">Các bước tiếp theo</div>
+        <button className="help-option urgent-option" onClick={() => setStage('request')} disabled={sendingSOS}><span className="help-icon red"><Siren size={20} /></span><div><b>Gửi yêu cầu hỗ trợ trong MedLink</b><small>Tạo ca SOS kèm vị trí để nhân viên điều phối</small></div><ArrowRight size={16} /></button>
         <button className="help-option urgent-option" onClick={() => setStage('contacts')}><span className="help-icon red"><Siren size={20} /></span><div><b>Thông báo người thân kèm vị trí của bạn</b><small>Chưa khả dụng khi chưa kết nối danh bạ</small></div><ArrowRight size={16} /></button>
         <button className="help-option" onClick={() => setStage('firstaid')}><span className="help-icon green"><Activity size={20} /></span><div><b>Hướng dẫn sơ cứu</b><small>Các bước sơ cứu cơ bản</small></div><ArrowRight size={16} /></button>
-        <button className="help-option" onClick={() => setStage('triage')}><span className="help-icon blue"><Truck size={20} /></span><div><b>Cơ sở cấp cứu và máy AED</b><small>Dữ liệu gần bạn chưa được kết nối</small></div><ArrowRight size={16} /></button>
+        <button className="help-option" onClick={() => setStage('triage')}><span className="help-icon blue"><Truck size={20} /></span><div><b>Cơ sở cấp cứu gần nhất</b><small>Tìm bệnh viện đang hoạt động trong bán kính 50 km</small></div><ArrowRight size={16} /></button>
         <p className="emergency-disclaimer"><ShieldCheck size={16} /> Hướng dẫn sơ cứu chỉ mang tính tham khảo, không thay thế nhân viên y tế.</p>
-      </> : stage === 'contacts' ? <div className="firstaid-content"><div className="firstaid-label"><UserRound size={16} /> DANH BẠ KHẨN CẤP</div><h2>Chưa kết nối người thân</h2><p>Ứng dụng hiện chưa lưu danh bạ hoặc gửi SMS. Đừng chờ thông báo qua ứng dụng trong tình huống khẩn cấp; hãy gọi số cấp cứu hiển thị phía trên.</p><button className="secondary-action wide-action" onClick={() => setStage('home')}>Quay lại</button></div> : stage === 'firstaid' ? <div className="firstaid-content"><div className="firstaid-label"><Activity size={16} /> HƯỚNG DẪN CƠ BẢN</div><h2>Đánh giá tình trạng an toàn</h2><p>Trước tiên, hãy kiểm tra an toàn cho bản thân và gọi cấp cứu nếu người bệnh bất tỉnh hoặc khó thở.</p><ol><li><span>1</span><div><b>Đảm bảo an toàn</b><p>Kiểm tra môi trường xung quanh trước khi tiếp cận.</p></div></li><li><span>2</span><div><b>Kiểm tra phản ứng</b><p>Gọi lớn, chạm nhẹ vào vai người bệnh.</p></div></li><li><span>3</span><div><b>Gọi trợ giúp</b><p>Giữ nút gọi cấp cứu phía trên để kết nối tổng đài.</p></div></li></ol><p className="emergency-disclaimer"><ShieldCheck size={16} /> Nội dung tham khảo, không thay thế hướng dẫn của nhân viên cấp cứu.</p></div> : <div className="firstaid-content"><div className="firstaid-label"><MapPin size={16} /> CƠ SỞ CẤP CỨU & AED</div><h2>Chưa có dữ liệu địa phương</h2><p>MedLink chưa kết nối nguồn dữ liệu đã xác thực về cơ sở cấp cứu và máy AED. Bản đồ không hiển thị địa điểm giả định.</p><button className="secondary-action wide-action" onClick={() => setStage('home')}>Quay lại</button></div>}
+      </> : stage === 'contacts' ? (
+        <div className="firstaid-content">
+          <div className="firstaid-label"><UserRound size={16} /> DANH BẠ KHẨN CẤP</div>
+          <h2>Chưa kết nối người thân</h2>
+          <p>Ứng dụng chưa lưu danh bạ hoặc gửi SMS. Hãy gọi trực tiếp số cấp cứu hiển thị phía trên.</p>
+          <button className="secondary-action wide-action" onClick={() => setStage('home')}>Quay lại</button>
+        </div>
+      ) : stage === 'firstaid' ? (
+        <div className="firstaid-content">
+          <div className="firstaid-label"><Activity size={16} /> HƯỚNG DẪN CƠ BẢN</div>
+          <h2>Đánh giá tình trạng an toàn</h2>
+          <p>Trước tiên, hãy kiểm tra an toàn cho bản thân và gọi cấp cứu nếu người bệnh bất tỉnh hoặc khó thở.</p>
+          <ol>
+            <li><span>1</span><div><b>Đảm bảo an toàn</b><p>Kiểm tra môi trường xung quanh trước khi tiếp cận.</p></div></li>
+            <li><span>2</span><div><b>Kiểm tra phản ứng</b><p>Gọi lớn, chạm nhẹ vào vai người bệnh.</p></div></li>
+            <li><span>3</span><div><b>Gọi trợ giúp</b><p>Giữ nút gọi cấp cứu phía trên để kết nối tổng đài.</p></div></li>
+          </ol>
+          <p className="emergency-disclaimer"><ShieldCheck size={16} /> Nội dung tham khảo, không thay thế hướng dẫn của nhân viên cấp cứu.</p>
+        </div>
+      ) : stage === 'request' ? (
+        <div className="request-form">
+          <div className="firstaid-label"><Siren size={16} /> GỬI CA SOS NỘI BỘ</div>
+          <h2>Thông tin hỗ trợ</h2>
+          <div className="location-confirm">
+            <MapPin size={18} />
+            <span><b>{location.status === 'ready' || location.status === 'inaccurate' ? 'Vị trí sẽ được gửi cùng ca SOS' : 'Chưa có vị trí GPS'}</b><small>{locationText}</small></span>
+          </div>
+          <div className="form-two">
+            <label>Nhóm tuổi
+              <select value={ageGroup} onChange={(event) => setAgeGroup(event.target.value as 'child' | 'adult' | 'elderly')}>
+                <option value="child">Trẻ em</option>
+                <option value="adult">Người lớn</option>
+                <option value="elderly">Người cao tuổi</option>
+              </select>
+            </label>
+            <label>Tình huống
+              <select value={reasonCode} onChange={(event) => setReasonCode(event.target.value)}>
+                <option value="">Chưa rõ</option>
+                <option value="chest_pain">Đau ngực</option>
+                <option value="breathing_difficulty">Khó thở</option>
+                <option value="unconscious">Bất tỉnh</option>
+                <option value="fall_injury">Ngã/Chấn thương</option>
+                <option value="heavy_bleeding">Chảy máu nặng</option>
+                <option value="seizure">Co giật</option>
+                <option value="drowning">Đuối nước / ngạt nước</option>
+              </select>
+            </label>
+          </div>
+          {reasonCode === 'drowning' && <p className="emergency-situation-guidance" role="alert">
+            Đuối nước cần cấp cứu ngay: gọi 115 và chỉ tiếp cận khi an toàn; ưu tiên ném phao hoặc đưa vật dài.
+            Khi người bệnh đã ở nơi an toàn, kiểm tra nhịp thở. Nếu không thở bình thường, nhờ người gọi cấp cứu và lấy AED;
+            bắt đầu CPR nếu biết cách hoặc làm theo hướng dẫn của tổng đài. Nếu còn thở, giữ ấm và theo dõi.
+            Không ép bụng hay cố dốc nước; vẫn cần được nhân viên y tế đánh giá khẩn cấp.
+          </p>}
+          <div className="form-two">
+            <label>Còn tỉnh táo
+              <select value={conscious} onChange={(event) => setConscious(event.target.value as 'yes' | 'no' | 'unknown')}>
+                <option value="yes">Có</option><option value="no">Không</option><option value="unknown">Chưa rõ</option>
+              </select>
+            </label>
+            <label>Còn thở
+              <select value={breathing} onChange={(event) => setBreathing(event.target.value as 'yes' | 'no' | 'unknown')}>
+                <option value="yes">Có</option><option value="no">Không</option><option value="unknown">Chưa rõ</option>
+              </select>
+            </label>
+          </div>
+          <label>Chảy máu nặng
+            <select value={heavyBleeding} onChange={(event) => setHeavyBleeding(event.target.value as 'yes' | 'no' | 'unknown')}>
+              <option value="no">Không</option><option value="yes">Có</option><option value="unknown">Chưa rõ</option>
+            </select>
+          </label>
+          <label>Mô tả ngắn<textarea maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ví dụ: khó thở, người bệnh bất tỉnh..." /></label>
+          {nearbyError && <p className="emergency-disclaimer" role="alert">{nearbyError}</p>}
+          <button
+            type="button"
+            className="send-help"
+            disabled={sendingSOS || (location.status !== 'ready' && location.status !== 'inaccurate')}
+            onClick={() => void createSOS(false)}
+          >
+            <Siren size={16} /> {sendingSOS ? 'Đang gửi ca cấp cứu…' : 'Gửi ca cấp cứu'}
+          </button>
+          {location.status !== 'ready' && location.status !== 'inaccurate' && <p className="call-115-note">Cần bật GPS hoặc thử lại vị trí trước khi gửi ca nội bộ.</p>}
+        </div>
+      ) : stage === 'sent' ? (
+        <div className="sent-state">
+          <span><Check size={24} /></span>
+          <h2>Đã gửi ca cấp cứu</h2>
+          <p>{sentEmergency?.id ? `Mã ca: ${sentEmergency.id}` : 'Nhân viên điều phối đã nhận thông tin vị trí.'} Hãy giữ điện thoại bên cạnh và tiếp tục gọi số 115.</p>
+          <div className="call-box"><Siren size={18} /><div><b>Gọi tổng đài khẩn cấp</b><span>Khi nguy hiểm tính mạng, không chờ phản hồi trong ứng dụng.</span></div><a href={`tel:${emergencyTelNumber}`}>Gọi {emergencyNumber}</a></div>
+          <button className="secondary-action wide-action" onClick={() => setStage('home')}>Quay lại</button>
+        </div>
+      ) : (
+        <div className="firstaid-content">
+          <div className="firstaid-label"><MapPin size={16} /> CƠ SỞ CẤP CỨU GẦN BẠN</div>
+          <h2>Bệnh viện trong bán kính 50 km</h2>
+          {nearbyLoading && <p>Đang tìm cơ sở cấp cứu gần vị trí của bạn…</p>}
+          {nearbyError && <p className="emergency-disclaimer" role="alert">{nearbyError}</p>}
+          {!nearbyLoading && nearbyHospitals.length === 0 && !nearbyError && <p>Không tìm thấy bệnh viện hoạt động gần vị trí hiện tại.</p>}
+          {nearbyHospitals.length > 0 && <div className="triage-list">
+            {nearbyHospitals.slice(0, 8).map((hospital) => (
+              <article key={hospital.id}>
+                <MapPin size={16} />
+                <div><b>{hospital.name}</b><small>{typeof hospital.distance_m === 'number' ? `${Math.round(hospital.distance_m).toLocaleString('vi-VN')} m` : 'Khoảng cách chưa rõ'} · {hospital.phone || 'Chưa có số điện thoại'}</small></div>
+                {hospital.phone && <a href={`tel:${hospital.phone}`}>Gọi</a>}
+              </article>
+            ))}
+          </div>}
+          <button className="secondary-action wide-action" onClick={() => void loadNearbyHospitals()} disabled={nearbyLoading}>{nearbyLoading ? 'Đang cập nhật…' : 'Cập nhật vị trí gần nhất'}</button>
+        </div>
+      )}
     </div>
   </>
 }
 
-function UserAccountMenu({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
+function UserAccountMenu({
+  user,
+  onLogout,
+  onMenuVisibilityChange,
+}: {
+  user: User
+  onLogout: () => Promise<void>
+  onMenuVisibilityChange?: (open: boolean) => void
+}) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [accountPanel, setAccountPanel] = useState<"profile" | "settings" | "logout" | null>(null)
   const [reservationUpdates, setReservationUpdates] = useState(true)
   const [approximateLocationSharing, setApproximateLocationSharing] = useState(false)
+
+  useEffect(() => {
+    onMenuVisibilityChange?.(menuOpen || accountPanel !== null)
+  }, [menuOpen, accountPanel, onMenuVisibilityChange])
+
+  useEffect(() => () => onMenuVisibilityChange?.(false), [onMenuVisibilityChange])
 
   return (
     <div
@@ -1208,6 +1618,7 @@ export default function MedlinkWorkspace({ user, onLogout }: { user: User; onLog
   const [requests, setRequests] = useState<ShareRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -1265,8 +1676,8 @@ export default function MedlinkWorkspace({ user, onLogout }: { user: User; onLog
 
   return (
     <>
-      <main className="medlink-shell"><aside className="rail"><button className="brand-mark" aria-label="MedLink trang chủ" onClick={() => {setSection('search'); setEmergency(false)}}><Plus size={22} /></button><nav className="rail-nav" aria-label="Điều hướng chính">{navItems.map(({id,label,icon:Icon}) => <button key={id} title={label} aria-label={label} className={`rail-item ${section === id && !emergency ? 'active' : ''}`} onClick={() => {setSection(id); setEmergency(false)}}><Icon size={18} /><span className="rail-label">{label}</span></button>)}<span className="rail-divider" /><button title="Cấp cứu" aria-label="Cấp cứu" className={`rail-item emergency-rail ${emergency ? 'active' : ''}`} onClick={() => setEmergency(true)}><Siren size={18} /><span className="rail-label">Cấp cứu</span></button></nav><div className="rail-bottom"><button className="rail-item" title="Trợ giúp" aria-label="Trợ giúp"><CircleHelp size={18} /><span className="rail-label">Trợ giúp</span></button><UserAccountMenu user={user} onLogout={onLogout} /></div></aside><section className={`side-panel ${mobileMap ? 'mobile-map-open' : ''}`}>{emergency ? <EmergencyPanel onClose={() => setEmergency(false)} /> : section === 'search' ? <SearchPanel onEmergency={() => setEmergency(true)} medicines={medicines.filter((medicine) => medicine.owner_role !== 'patient' && medicine.quantity > 0)} prescription={prescription} onSavePrescription={savePrescription} loading={loading} error={loadError} onReservePharmacy={reservePharmacy} /> : <SharePanel medicines={medicines.filter((medicine) => medicine.quantity > 0)} loading={loading} error={loadError} onRequest={requestMedicine} onDonate={donateMedicine} requests={requests} userId={user.id} onUpdateRequest={updateRequest} />}</section><MapCanvas section={section} emergency={emergency} medicines={medicines} mobileVisible={mobileMap} /><button className="mobile-map-toggle" onClick={() => setMobileMap(!mobileMap)}>{mobileMap ? <><ArrowLeft size={15} /> Danh sách</> : <><MapIcon size={15} /> Bản đồ</>}</button></main>
-      <HealthChatbot audience="patient" />
+      <main className={`medlink-shell ${accountMenuOpen || emergency ? 'map-overlays-hidden' : ''}`}><aside className="rail"><button className="brand-mark" aria-label="MedLink trang chủ" onClick={() => {setSection('search'); setEmergency(false)}}><Plus size={22} /></button><nav className="rail-nav" aria-label="Điều hướng chính">{navItems.map(({id,label,icon:Icon}) => <button key={id} title={label} aria-label={label} className={`rail-item ${section === id && !emergency ? 'active' : ''}`} onClick={() => {setSection(id); setEmergency(false)}}><Icon size={18} /><span className="rail-label">{label}</span></button>)}<span className="rail-divider" /><button title="Cấp cứu" aria-label="Cấp cứu" className={`rail-item emergency-rail ${emergency ? 'active' : ''}`} onClick={() => setEmergency(true)}><Siren size={18} /><span className="rail-label">Cấp cứu</span></button></nav><div className="rail-bottom"><button className="rail-item" title="Trợ giúp" aria-label="Trợ giúp"><CircleHelp size={18} /><span className="rail-label">Trợ giúp</span></button><UserAccountMenu user={user} onLogout={onLogout} onMenuVisibilityChange={setAccountMenuOpen} /></div></aside><section className={`side-panel ${mobileMap ? 'mobile-map-open' : ''}`}>{emergency ? <EmergencyPanel onClose={() => setEmergency(false)} /> : section === 'search' ? <SearchPanel onEmergency={() => setEmergency(true)} medicines={medicines.filter((medicine) => medicine.owner_role !== 'patient' && medicine.quantity > 0)} prescription={prescription} onSavePrescription={savePrescription} loading={loading} error={loadError} onReservePharmacy={reservePharmacy} /> : <SharePanel medicines={medicines.filter((medicine) => medicine.quantity > 0)} loading={loading} error={loadError} onRequest={requestMedicine} onDonate={donateMedicine} requests={requests} userId={user.id} onUpdateRequest={updateRequest} />}</section><MapCanvas section={section} emergency={emergency} medicines={medicines} mobileVisible={mobileMap} /><button className="mobile-map-toggle" onClick={() => setMobileMap(!mobileMap)}>{mobileMap ? <><ArrowLeft size={15} /> Danh sách</> : <><MapIcon size={15} /> Bản đồ</>}</button></main>
+      <HealthChatbot audience="patient" hidden={accountMenuOpen || emergency} />
     </>
   )
 }

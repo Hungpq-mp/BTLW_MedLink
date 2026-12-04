@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState, type FormEvent } from
 import {
   Activity, AlertTriangle, ArrowRight, ArrowUpRight, BadgeCheck, Bell, Building2, CalendarDays,
   Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, ClipboardList,
-  HeartHandshake, Hospital, LayoutDashboard, LogOut, MapPin, Menu, Package,
+  HeartHandshake, Hospital, LayoutDashboard, LogOut, MapPin, Menu, Package, ReceiptText,
   Phone, Pill, Plus, RefreshCw, Search, Settings, ShieldCheck, Stethoscope, Trash2, Truck,
   UserRound, Wallet, X, type LucideIcon,
 } from 'lucide-react';
@@ -20,6 +20,8 @@ import type {
   Medicine,
   MedicineStatus,
   RequestStatus,
+  SaleInvoice,
+  SaleProduct,
   ShareRequest,
   User,
 } from '@/types';
@@ -30,7 +32,8 @@ const iconMap: Record<string, LucideIcon> = {
   HeartHandshake,
   Truck,
   ClipboardList,
-  Package
+  Package,
+  ReceiptText
 };
 
 const quickActions: [string, LucideIcon][] = [
@@ -44,6 +47,16 @@ const emergencyStatusMeta = {
   open: { label: 'Mới tiếp nhận', tone: 'rose' },
   pending: { label: 'Đang xử lý', tone: 'gold' },
   completed: { label: 'Hoàn thành', tone: 'mint' }
+};
+
+const emergencyReasonLabels: Record<string, string> = {
+  chest_pain: 'Đau ngực',
+  breathing_difficulty: 'Khó thở',
+  unconscious: 'Bất tỉnh',
+  fall_injury: 'Ngã / chấn thương',
+  heavy_bleeding: 'Chảy máu nặng',
+  seizure: 'Co giật',
+  drowning: 'Đuối nước / ngạt nước',
 };
 
 const requestStatusMeta = {
@@ -100,6 +113,19 @@ interface StockForm {
   packSpec: string;
   qty: string;
   totalCost: string;
+}
+
+interface InvoiceLine {
+  medicineId: string;
+  unitId: string;
+  quantity: string;
+}
+
+interface InvoiceForm {
+  customerName: string;
+  discount: string;
+  paymentMethod: 'cash' | 'vietqr';
+  lines: InvoiceLine[];
 }
 
 export default function DashboardPage({ profile, setProfile, onLogout }: DashboardPageProps) {
@@ -165,6 +191,14 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
     qty: '',
     totalCost: ''
   });
+  const [saleProducts, setSaleProducts] = useState<SaleProduct[]>([]);
+  const [invoiceForm, setInvoiceForm] = useState<InvoiceForm>({
+    customerName: '',
+    discount: '',
+    paymentMethod: 'vietqr',
+    lines: [{ medicineId: '', unitId: '', quantity: '1' }],
+  });
+  const [createdInvoice, setCreatedInvoice] = useState<SaleInvoice | null>(null);
 
   const notify = useCallback((t: string) => {
     setToast(t);
@@ -205,6 +239,19 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
   useEffect(() => {
     loadAll(false);
   }, [loadAll]);
+
+  useEffect(() => {
+    if (active !== 'Tạo hóa đơn') return;
+    let cancelled = false;
+    api.sales.products()
+      .then(products => {
+        if (!cancelled) setSaleProducts(products);
+      })
+      .catch(error => {
+        if (!cancelled) notify(getErrorMessage(error));
+      });
+    return () => { cancelled = true; };
+  }, [active, notify]);
 
   useEffect(() => {
     const timer = setInterval(pollEmergencies, 5000);
@@ -248,6 +295,15 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
     if (q <= 0 || spec <= 0) return 0;
     return Math.round(q * spec);
   }, [stockForm.qty, stockForm.packSpec]);
+
+  const invoiceSubtotal = useMemo(() => (
+    invoiceForm.lines.reduce((sum, line) => {
+      const product = saleProducts.find(item => item.id === line.medicineId);
+      const unit = product?.units.find(item => item.id === line.unitId);
+      const quantity = Number(line.quantity) || 0;
+      return sum + (Number(unit?.unitPrice || 0) * quantity);
+    }, 0)
+  ), [invoiceForm.lines, saleProducts]);
 
   const handleUnitChange = (nextUnit: string) => {
     setStockForm(p => ({
@@ -357,6 +413,44 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
       setStockForm({ name: '', ingredient: '', supplier: '', expiry: '', unit: 'Thùng', packSpec: '1000', qty: '', totalCost: '' });
       await loadAll(true);
       notify(`Đã nhập kho ${countText} viên.`);
+    } catch (err) {
+      notify(getErrorMessage(err));
+    }
+  };
+
+  const handleCreateInvoice = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    try {
+      const validLines = invoiceForm.lines.filter(line => line.medicineId && line.unitId && Number(line.quantity) > 0);
+      if (!validLines.length) {
+        notify('Chọn ít nhất một thuốc và nhập số lượng.');
+        return;
+      }
+      const invoice = await api.sales.create({
+        customerName: invoiceForm.customerName,
+        discount: Number(invoiceForm.discount || 0),
+        paymentMethod: invoiceForm.paymentMethod,
+        items: validLines.map(line => ({
+          medicineId: line.medicineId,
+          unitId: line.unitId,
+          quantity: Number(line.quantity),
+        })),
+      });
+      setCreatedInvoice(invoice);
+      await loadAll(true);
+      notify(invoice.paymentMethod === 'cash' ? 'Đã tạo hóa đơn và ghi nhận thanh toán tiền mặt.' : 'Đã tạo hóa đơn. Quét VietQR để thanh toán.');
+    } catch (err) {
+      notify(getErrorMessage(err));
+    }
+  };
+
+  const handleConfirmVietQR = async () => {
+    if (!createdInvoice) return;
+    try {
+      await api.sales.confirmPayment(createdInvoice.id);
+      setCreatedInvoice(previous => previous ? { ...previous, status: 'paid', paymentStatus: 'succeeded' } : previous);
+      await loadAll(true);
+      notify('Đã xác nhận thanh toán VietQR thành công.');
     } catch (err) {
       notify(getErrorMessage(err));
     }
@@ -480,6 +574,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
 
   const renderHeaderAction = () => {
     if (active === 'Tạo đề nghị trao tặng') return null;
+    if (active === 'Tạo hóa đơn') return null;
     if (active === 'Điều phối hỗ trợ') {
       return (
         <button className="btn btn-primary" onClick={() => setDispatchModal(true)}>
@@ -494,11 +589,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
         </button>
       );
     }
-    return (
-      <button className="btn btn-primary" onClick={() => { setActive('Chia sẻ thuốc'); setModal(true); }}>
-        <Plus size={16} /> Thêm nguồn thuốc
-      </button>
-    );
+    return null;
   };
 
   const visibleMeds = (medView === 'own' ? meds : networkMeds).filter(m => {
@@ -711,7 +802,6 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
                       <button type="button" className={medView === 'own' ? 'active' : ''} onClick={() => setMedView('own')}>Đơn vị mình</button>
                       <button type="button" className={medView === 'network' ? 'active' : ''} onClick={() => setMedView('network')}>Mạng lưới ({networkMeds.length})</button>
                     </div>
-                    <button className="btn btn-primary btn-small" onClick={() => setModal(true)}><Plus size={15} /> Thêm nguồn thuốc</button>
                   </div>
                 </div>
                 <div className="filter-row">
@@ -761,7 +851,10 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
                 <section className="panel page-panel">
                   <div className="panel-title">
                     <div><h3>Danh mục thuốc trong kho</h3><p>Cập nhật tồn kho và trạng thái sử dụng</p></div>
-                    <button className="btn btn-primary btn-small" onClick={() => setStockModal(true)}><Plus size={15} /> Tạo phiếu nhập thuốc mới</button>
+                    <div className="btn-row">
+                      <button className="btn btn-outline btn-small" onClick={() => setModal(true)}><Plus size={15} /> Thêm nguồn thuốc</button>
+                      <button className="btn btn-primary btn-small" onClick={() => setStockModal(true)}><Plus size={15} /> Tạo phiếu nhập thuốc mới</button>
+                    </div>
                   </div>
                   <div className="filter-row">
                     <div className="search-box">
@@ -781,6 +874,199 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
               </>
             )}
 
+            {active === 'Tạo hóa đơn' && (
+              <div className="invoice-layout">
+                <section className="panel invoice-form-panel">
+                  <div className="panel-title">
+                    <div><h3>Phiếu bán hàng & hóa đơn</h3><p>Chọn thuốc, số lượng và phương thức thanh toán</p></div>
+                    <span className="status status-mint">Đang lập hóa đơn</span>
+                  </div>
+                  <form onSubmit={handleCreateInvoice} className="invoice-form">
+                    <Field
+                      label="Tên khách hàng"
+                      value={invoiceForm.customerName}
+                      onChange={value => setInvoiceForm(previous => ({ ...previous, customerName: value }))}
+                      placeholder="Khách mua lẻ"
+                    />
+                    <div className="invoice-lines">
+                      <div className="invoice-lines-head">
+                        <b>Thuốc / sản phẩm</b>
+                        <b>Đơn vị</b>
+                        <b>Số lượng</b>
+                        <b>Thành tiền</b>
+                        <span />
+                      </div>
+                      {invoiceForm.lines.map((line, index) => {
+                        const product = saleProducts.find(item => item.id === line.medicineId);
+                        const unit = product?.units.find(item => item.id === line.unitId);
+                        const lineTotal = (unit?.unitPrice || 0) * (Number(line.quantity) || 0);
+                        return (
+                        <div className="invoice-line" key={index}>
+                          <select
+                            value={line.medicineId}
+                            onChange={event => setInvoiceForm(previous => ({
+                              ...previous,
+                              lines: previous.lines.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? {
+                                      ...item,
+                                      medicineId: event.target.value,
+                                      unitId: saleProducts.find(productItem => productItem.id === event.target.value)?.units[0]?.id || '',
+                                    }
+                                  : item
+                              ),
+                            }))}
+                            required
+                          >
+                            <option value="">Chọn thuốc có giá bán...</option>
+                            {saleProducts.map(medicine => (
+                              <option key={medicine.id} value={medicine.id}>
+                                {medicine.name}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={line.unitId}
+                            disabled={!product}
+                            onChange={event => setInvoiceForm(previous => ({
+                              ...previous,
+                              lines: previous.lines.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, unitId: event.target.value } : item
+                              ),
+                            }))}
+                            required
+                          >
+                            <option value="">Đơn vị...</option>
+                            {product?.units.map(item => (
+                              <option key={item.id} value={item.id}>
+                                {item.name}
+                                {item.toBaseQty > 1
+                                  ? ` · 1 = ${item.toBaseQty} ${product.units.find(base => base.toBaseQty === 1)?.name || product.baseUnit}`
+                                  : ''}
+                                {` · còn ${item.availableQuantity}`}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="number"
+                            min="1"
+                            max={unit?.availableQuantity}
+                            value={line.quantity}
+                            onChange={event => setInvoiceForm(previous => ({
+                              ...previous,
+                              lines: previous.lines.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, quantity: event.target.value } : item
+                              ),
+                            }))}
+                            required
+                          />
+                          <strong className="invoice-line-price">{lineTotal.toLocaleString('vi-VN')} đ</strong>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            disabled={invoiceForm.lines.length === 1}
+                            onClick={() => setInvoiceForm(previous => ({
+                              ...previous,
+                              lines: previous.lines.filter((_, itemIndex) => itemIndex !== index),
+                            }))}
+                            aria-label="Xóa dòng"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      )})}
+                      <button
+                        type="button"
+                        className="text-link invoice-add-line"
+                        onClick={() => setInvoiceForm(previous => ({
+                          ...previous,
+                          lines: [...previous.lines, { medicineId: '', unitId: '', quantity: '1' }],
+                        }))}
+                      >
+                        <Plus size={14} /> Thêm thuốc
+                      </button>
+                    </div>
+                    <div className="form-two">
+                      <Field
+                        label="Giảm giá (VNĐ)"
+                        type="number"
+                        value={invoiceForm.discount}
+                        onChange={value => setInvoiceForm(previous => ({ ...previous, discount: value }))}
+                        placeholder="0"
+                      />
+                      <div className="field">
+                        <label>Phương thức thanh toán</label>
+                        <select
+                          value={invoiceForm.paymentMethod}
+                          onChange={event => setInvoiceForm(previous => ({
+                            ...previous,
+                            paymentMethod: event.target.value as 'cash' | 'vietqr',
+                          }))}
+                        >
+                          <option value="vietqr">VietQR</option>
+                          <option value="cash">Tiền mặt</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="invoice-total">
+                      <span>Tạm tính</span><b>{invoiceSubtotal.toLocaleString('vi-VN')} đ</b>
+                      <span>Giảm giá</span><b>{(Number(invoiceForm.discount) || 0).toLocaleString('vi-VN')} đ</b>
+                      <span className="invoice-grand-total">Tổng thanh toán</span>
+                      <strong>{Math.max(0, invoiceSubtotal - (Number(invoiceForm.discount) || 0)).toLocaleString('vi-VN')} đ</strong>
+                    </div>
+                    <button className="btn btn-primary auth-submit" type="submit">
+                      <ReceiptText size={15} /> Tạo hóa đơn
+                    </button>
+                  </form>
+                </section>
+
+                <aside className="panel invoice-preview">
+                  {createdInvoice ? (
+                    <>
+                      <div className="invoice-preview-head">
+                        <div><div className="eyebrow">HÓA ĐƠN BÁN HÀNG</div><h3>{createdInvoice.saleNo}</h3></div>
+                        <span className={'status ' + (createdInvoice.status === 'paid' ? 'status-mint' : 'status-gold')}>
+                          {createdInvoice.status === 'paid' ? 'Đã thanh toán' : 'Chờ thanh toán'}
+                        </span>
+                      </div>
+                      <p className="invoice-customer">Khách hàng: <b>{createdInvoice.customerName || 'Khách mua lẻ'}</b></p>
+                      <div className="invoice-preview-items">
+                        {createdInvoice.items.map(item => (
+                          <div key={`${item.medicineId}-${item.unitId}`}><span>{item.name} × {item.quantity} {item.unitName} <small>({item.unitPrice.toLocaleString('vi-VN')} đ/{item.unitName})</small></span><b>{item.lineTotal.toLocaleString('vi-VN')} đ</b></div>
+                        ))}
+                      </div>
+                      <div className="invoice-preview-total">
+                        <span>Tổng thanh toán</span>
+                        <strong>{createdInvoice.total.toLocaleString('vi-VN')} đ</strong>
+                      </div>
+                      {createdInvoice.paymentMethod === 'vietqr' && createdInvoice.status !== 'paid' ? (
+                        <div className="vietqr-preview">
+                          {createdInvoice.qrImageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={createdInvoice.qrImageUrl} alt="Mã VietQR thanh toán" />
+                          ) : (
+                            <div className="qr-fallback"><b>VIETQR</b><span>{createdInvoice.qrPayload}</span></div>
+                          )}
+                          <p>Quét mã bằng ứng dụng ngân hàng để thanh toán</p>
+                          <button type="button" className="btn btn-primary" onClick={handleConfirmVietQR}>
+                            <CheckCircle2 size={15} /> Xác nhận đã thanh toán
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="payment-success"><CheckCircle2 /><b>Thanh toán thành công</b></div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="invoice-empty-preview">
+                      <ReceiptText />
+                      <h3>Chưa có hóa đơn</h3>
+                      <p>Thông tin và mã VietQR sẽ hiển thị tại đây sau khi tạo hóa đơn.</p>
+                    </div>
+                  )}
+                </aside>
+              </div>
+            )}
+
             {active === 'Tạo đề nghị trao tặng' && (
               <section className="panel page-panel form-page">
                 <div className="panel-title">
@@ -790,7 +1076,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
                 <div className="form-notice"><ShieldCheck size={17} /> Thuốc sau khi tạo sẽ hiển thị trong kho chia sẻ để các đơn vị khác gửi yêu cầu tiếp nhận.</div>
                 <form className="form-layout" onSubmit={handleDonateSubmit}>
                   <div className="form-fields">
-                    <Field label="Tên thuốc / hoạt chất" value={donateForm.name} onChange={v => setDonateForm(p => ({ ...p, name: v }))} required placeholder="Nhập tên thuốc" hint="Ghi theo tên trên bao bì hoặc tên hoạt chất." />
+                    <Field label="Tên thuốc / hoạt chất" value={donateForm.name} onChange={v => setDonateForm(p => ({ ...p, name: v }))} required placeholder="Nhập tên thuốc" hint="Gợi ý từ danh mục thuốc và hoạt chất." suggestionType="drug" />
                     <div className="form-two">
                       <Field label="Dạng bào chế" as="select" options={['Viên nén', 'Viên nang', 'Dung dịch', 'Thuốc bột', 'Dạng khác']} value={donateForm.form} onChange={v => setDonateForm(p => ({ ...p, form: v }))} required hint="Chọn dạng bào chế tương ứng." />
                       <Field label="Số lượng có thể trao tặng" type="number" value={donateForm.quantity} onChange={v => setDonateForm(p => ({ ...p, quantity: v }))} required placeholder="Ví dụ: 200" hint="Nhập số lượng đơn vị tính." />
@@ -866,6 +1152,23 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
 
                   {selectedEmergency && (
                     <div className="emergency-actions-bar">
+                      {(selectedEmergency.reason_code || selectedEmergency.risk_level || selectedEmergency.blood_type ||
+                        selectedEmergency.medical_conditions?.length || selectedEmergency.allergies?.length ||
+                        selectedEmergency.carried_medications || selectedEmergency.medical_notes) && (
+                        <div className="status-step-box">
+                          <b>Thông tin khẩn cấp</b>
+                          {selectedEmergency.reason_code && <small>Lý do: {emergencyReasonLabels[selectedEmergency.reason_code] || selectedEmergency.reason_code}</small>}
+                          {selectedEmergency.risk_level && <small>Mức nguy cơ: {selectedEmergency.risk_level}</small>}
+                          {selectedEmergency.conscious && <small>Tỉnh táo: {selectedEmergency.conscious}</small>}
+                          {selectedEmergency.breathing && <small>Nhịp thở: {selectedEmergency.breathing}</small>}
+                          {selectedEmergency.heavy_bleeding && <small>Chảy máu nặng: {selectedEmergency.heavy_bleeding}</small>}
+                          {selectedEmergency.blood_type && <small>Nhóm máu: {selectedEmergency.blood_type}</small>}
+                          {selectedEmergency.medical_conditions?.length && <small>Bệnh nền: {selectedEmergency.medical_conditions.join(', ')}</small>}
+                          {selectedEmergency.allergies?.length && <small>Dị ứng: {selectedEmergency.allergies.join(', ')}</small>}
+                          {selectedEmergency.carried_medications && <small>Thuốc đang dùng: {selectedEmergency.carried_medications}</small>}
+                          {selectedEmergency.medical_notes && <small>Ghi chú y tế: {selectedEmergency.medical_notes}</small>}
+                        </div>
+                      )}
                       <div className="call-action-row">
                         {callPhone ? (
                           <>
@@ -1065,7 +1368,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
               <button className="icon-button" onClick={() => setModal(false)}><X /></button>
             </div>
             <form onSubmit={handleCreateMed}>
-              <Field label="Tên thuốc" value={newMed.name} onChange={v => setNewMed(p => ({ ...p, name: v }))} required placeholder="Tên thuốc / hoạt chất" hint="Nhập tên thuốc theo nhãn." />
+              <Field label="Tên thuốc" value={newMed.name} onChange={v => setNewMed(p => ({ ...p, name: v }))} required placeholder="Tên thuốc / hoạt chất" hint="Gợi ý từ danh mục thuốc và hoạt chất." suggestionType="drug" />
               <Field label="Hoạt chất" value={newMed.ingredient} onChange={v => setNewMed(p => ({ ...p, ingredient: v }))} placeholder="Ví dụ: Paracetamol" />
               <Field label="Dạng bào chế" as="select" options={['Viên nén', 'Viên nang', 'Dung dịch', 'Thuốc bột']} value={newMed.type} onChange={v => setNewMed(p => ({ ...p, type: v }))} hint="Chọn dạng thuốc." />
               <Field label="Số lượng" type="number" value={newMed.qty} onChange={v => setNewMed(p => ({ ...p, qty: v }))} required placeholder="Nhập số lượng" hint="Tổng số lượng có thể chia sẻ." />
@@ -1159,7 +1462,7 @@ export default function DashboardPage({ profile, setProfile, onLogout }: Dashboa
             </div>
             <form onSubmit={handleStockImport}>
               <div className="form-two">
-                <Field label="Tên thuốc" value={stockForm.name} onChange={v => setStockForm(p => ({ ...p, name: v }))} required placeholder="Ví dụ: Paracetamol 500 mg" icon={Pill} />
+                <Field label="Tên thuốc" value={stockForm.name} onChange={v => setStockForm(p => ({ ...p, name: v }))} required placeholder="Ví dụ: Paracetamol 500 mg" icon={Pill} suggestionType="drug" />
                 <Field label="Hoạt chất" value={stockForm.ingredient} onChange={v => setStockForm(p => ({ ...p, ingredient: v }))} required placeholder="Ví dụ: Paracetamol" />
               </div>
               <div className="form-two">

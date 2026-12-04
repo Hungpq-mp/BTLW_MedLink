@@ -96,6 +96,48 @@ export interface Medicine {
   created_at?: string;
 }
 
+export interface SaleItem {
+  medicineId: string;
+  name: string;
+  quantity: number;
+  unitId: string;
+  unitName: string;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface SaleUnit {
+  id: string;
+  name: string;
+  toBaseQty: number;
+  availableQuantity: number;
+  unitPrice: number;
+}
+
+export interface SaleProduct {
+  id: string;
+  name: string;
+  baseUnit: string;
+  units: SaleUnit[];
+}
+
+export interface SaleInvoice {
+  id: string;
+  saleNo: string;
+  status: 'draft' | 'paid';
+  subtotal: number;
+  discount: number;
+  vat: number;
+  total: number;
+  paymentMethod: 'cash' | 'vietqr';
+  paymentStatus: 'pending' | 'succeeded';
+  qrPayload: string | null;
+  qrImageUrl: string | null;
+  customerName: string | null;
+  soldAt: string;
+  items: SaleItem[];
+}
+
 export interface PrescriptionMedicine {
   name: string;
   quantity: number;
@@ -141,6 +183,19 @@ export interface Emergency {
   lat: number;
   lng: number;
   distance_m?: number | null;
+  age_group?: 'child' | 'adult' | 'elderly' | null;
+  conscious?: 'yes' | 'no' | 'unknown' | null;
+  breathing?: 'yes' | 'no' | 'unknown' | null;
+  heavy_bleeding?: 'yes' | 'no' | 'unknown' | null;
+  reason_code?: string | null;
+  risk_level?: 'red' | 'yellow' | 'green' | null;
+  location_accuracy_m?: number | null;
+  address_text?: string | null;
+  blood_type?: string | null;
+  medical_conditions?: string[] | null;
+  allergies?: string[] | null;
+  carried_medications?: string | null;
+  medical_notes?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -164,6 +219,24 @@ export interface HospitalApplication {
   contact_email: string;
   representative_name: string;
   representative_phone: string | null;
+  requested_username: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  rejection_reason: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface PharmacyApplication {
+  id: string;
+  reference_code: string;
+  pharmacy_name: string;
+  license_no: string;
+  address_text: string;
+  phone: string | null;
+  contact_email: string;
+  representative_name: string;
+  representative_phone: string | null;
+  responsible_license_no: string;
   requested_username: string;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   rejection_reason: string | null;

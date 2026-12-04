@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Activity, ArrowRight, ArrowUpRight, BadgeCheck, Check, CheckCircle2, ChevronRight,
   ClipboardList, HeartHandshake, Hospital, LayoutDashboard, LogOut, Menu,
-  Pencil, Pill, Plus, RefreshCw, Search, ShieldCheck, Trash2, Truck, Users, X,
+  Pencil, Pill, Plus, RefreshCw, Search, ShieldCheck, Store, Trash2, Truck, Users, X,
   type LucideIcon,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
@@ -18,6 +18,7 @@ import type {
   HospitalApplication,
   Medicine,
   MedicineStatus,
+  PharmacyApplication,
   RequestStatus,
   ShareRequest,
   User,
@@ -31,7 +32,8 @@ const adminNav: [string, LucideIcon][] = [
   ['Thuốc', Pill],
   ['Yêu cầu chia sẻ', ClipboardList],
   ['Cấp cứu', Truck],
-  ['Bệnh viện', Hospital]
+  ['Bệnh viện', Hospital],
+  ['Nhà thuốc', Store]
 ];
 
 const userRoleLabel: Record<UserRole, string> = {
@@ -107,9 +109,12 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
   const [emergencies, setEmergencies] = useState<Emergency[]>([]);
   const [hospitals, setHospitals] = useState<HospitalData[]>([]);
   const [hospitalApplications, setHospitalApplications] = useState<HospitalApplication[]>([]);
+  const [pharmacyApplications, setPharmacyApplications] = useState<PharmacyApplication[]>([]);
   const [approvedHospitalsMissingFacility, setApprovedHospitalsMissingFacility] = useState<HospitalApplication[]>([]);
   const [rejectingApplication, setRejectingApplication] = useState<HospitalApplication | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [rejectingPharmacyApplication, setRejectingPharmacyApplication] = useState<PharmacyApplication | null>(null);
+  const [pharmacyRejectionReason, setPharmacyRejectionReason] = useState('');
 
   const [staffModal, setStaffModal] = useState(false);
   const [staffForm, setStaffForm] = useState<StaffForm>({
@@ -140,7 +145,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [sum, u, m, r, e, h, ha, missingFacilities] = await Promise.all([
+      const [sum, u, m, r, e, h, ha, pa, missingFacilities] = await Promise.all([
         api.admin.summary(),
         api.admin.users(),
         api.admin.medicines(),
@@ -148,6 +153,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
         api.admin.emergencies(),
         api.admin.hospitals(),
         api.admin.hospitalApplications(),
+        api.admin.pharmacyApplications(),
         api.admin.approvedHospitalsMissingFacility()
       ]);
       setSummary(sum);
@@ -162,6 +168,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
       setEmergencies(e);
       setHospitals(h);
       setHospitalApplications(ha);
+      setPharmacyApplications(pa);
       setApprovedHospitalsMissingFacility(missingFacilities);
     } catch (err) {
       notify(getErrorMessage(err));
@@ -333,6 +340,35 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
     }
   };
 
+  const handleApprovePharmacyApplication = async (application: PharmacyApplication) => {
+    try {
+      await api.admin.decidePharmacyApplication(application.id, 'approve');
+      await loadAll();
+      notify(`Đã duyệt yêu cầu đăng ký ${application.pharmacy_name}.`);
+    } catch (err) {
+      notify(getErrorMessage(err));
+    }
+  };
+
+  const handleRejectPharmacyApplication = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!rejectingPharmacyApplication || !pharmacyRejectionReason.trim()) return;
+    try {
+      await api.admin.decidePharmacyApplication(
+        rejectingPharmacyApplication.id,
+        'reject',
+        pharmacyRejectionReason.trim(),
+      );
+      const pharmacyName = rejectingPharmacyApplication.pharmacy_name;
+      setRejectingPharmacyApplication(null);
+      setPharmacyRejectionReason('');
+      await loadAll();
+      notify(`Đã từ chối yêu cầu đăng ký ${pharmacyName}.`);
+    } catch (err) {
+      notify(getErrorMessage(err));
+    }
+  };
+
   const filteredUsers = users.filter(u => {
     const q = search.toLowerCase();
     const matchText =
@@ -382,6 +418,8 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
                 ? pendingStaffCount
                 : label === 'Bệnh viện'
                   ? hospitalApplications.length + approvedHospitalsMissingFacility.length
+                  : label === 'Nhà thuốc'
+                    ? pharmacyApplications.length
                   : label === 'Cấp cứu' && summary.openEmergencies > 0
                     ? summary.openEmergencies
                     : 0;
@@ -896,6 +934,71 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
                 </section>
               </>
             )}
+
+            {active === 'Nhà thuốc' && (
+              <section className="panel page-panel">
+                <div className="panel-title">
+                  <div><h3>Yêu cầu đăng ký nhà thuốc</h3><p>Hồ sơ được xác minh trước khi tạo tài khoản quản lý</p></div>
+                  <button className="btn btn-outline btn-small" onClick={loadAll}><RefreshCw size={14} /> Làm mới</button>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Nhà thuốc / giấy phép</th>
+                        <th>Địa chỉ</th>
+                        <th>Người phụ trách</th>
+                        <th>Liên hệ</th>
+                        <th>Tên đăng nhập</th>
+                        <th>Ngày gửi</th>
+                        <th>Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pharmacyApplications.map(application => (
+                        <tr key={application.id}>
+                          <td>
+                            <b>{application.pharmacy_name}</b>
+                            <small>{application.license_no}</small>
+                            <small>CC hành nghề: {application.responsible_license_no}</small>
+                          </td>
+                          <td>{application.address_text}</td>
+                          <td>{application.representative_name}</td>
+                          <td>
+                            <span>{application.contact_email}</span>
+                            <small>{application.phone || application.representative_phone || '—'}</small>
+                          </td>
+                          <td>{application.requested_username}</td>
+                          <td>{formatDateVi(application.created_at)}</td>
+                          <td>
+                            <div className="btn-row">
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-small"
+                                onClick={() => void handleApprovePharmacyApplication(application)}
+                              >
+                                <Check size={13} /> Duyệt
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-small danger-btn"
+                                onClick={() => {
+                                  setRejectingPharmacyApplication(application);
+                                  setPharmacyRejectionReason('');
+                                }}
+                              >
+                                Từ chối
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!pharmacyApplications.length && <div className="empty-state">Chưa có yêu cầu đăng ký nhà thuốc đang chờ duyệt.</div>}
+                </div>
+              </section>
+            )}
           </div>
         </div>
       </main>
@@ -917,7 +1020,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
                 <Field label="Số điện thoại" value={staffForm.phone} onChange={v => setStaffForm(p => ({ ...p, phone: v }))} placeholder="09xx xxx xxx" />
               </div>
               <div className="form-two">
-                <Field label="Bệnh viện / Đơn vị" value={staffForm.hospital} onChange={v => setStaffForm(p => ({ ...p, hospital: v }))} required placeholder="Bệnh viện Đa khoa..." />
+                <Field label="Bệnh viện / Đơn vị" value={staffForm.hospital} onChange={v => setStaffForm(p => ({ ...p, hospital: v }))} required placeholder="Bệnh viện Đa khoa..." suggestionType="organization" />
                 <Field label="Mã chứng chỉ hành nghề" value={staffForm.license} onChange={v => setStaffForm(p => ({ ...p, license: v }))} placeholder="HN-BS-00123" />
               </div>
               <Field label="Mật khẩu khởi tạo" type="password" value={staffForm.password} onChange={v => setStaffForm(p => ({ ...p, password: v }))} required placeholder="Tối thiểu 8 ký tự" hint="Mật khẩu không gửi qua email; bạn cấp trực tiếp cho nhân viên." />
@@ -935,7 +1038,7 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
               <button className="icon-button" onClick={() => setHospitalModal(false)}><X /></button>
             </div>
             <form onSubmit={handleSaveHospital}>
-              <Field label="Tên bệnh viện" value={hospitalForm.name} onChange={v => setHospitalForm(p => ({ ...p, name: v }))} required placeholder="Bệnh viện Đa khoa..." />
+              <Field label="Tên bệnh viện" value={hospitalForm.name} onChange={v => setHospitalForm(p => ({ ...p, name: v }))} required placeholder="Bệnh viện Đa khoa..." suggestionType="organization" />
               <Field label="Số điện thoại" value={hospitalForm.phone} onChange={v => setHospitalForm(p => ({ ...p, phone: v }))} placeholder="024 xxxx xxxx" />
               <div className="form-two">
                 <Field label="Vĩ độ (Lat)" type="number" value={hospitalForm.lat} onChange={v => setHospitalForm(p => ({ ...p, lat: v }))} required />
@@ -964,6 +1067,30 @@ export default function AdminPage({ user, onLogout }: AdminPageProps) {
                 placeholder="Nhập lý do để bệnh viện biết cần bổ sung gì"
               />
               <button className="btn btn-primary auth-submit" type="submit" disabled={!rejectionReason.trim()}>
+                Xác nhận từ chối
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {rejectingPharmacyApplication && (
+        <div className="modal-backdrop" onClick={() => setRejectingPharmacyApplication(null)}>
+          <div className="profile-modal add-modal" onClick={e => e.stopPropagation()}>
+            <div className="modal-head">
+              <div><div className="eyebrow">YÊU CẦU ĐĂNG KÝ</div><h2>Từ chối hồ sơ nhà thuốc</h2></div>
+              <button className="icon-button" onClick={() => setRejectingPharmacyApplication(null)}><X /></button>
+            </div>
+            <form onSubmit={handleRejectPharmacyApplication}>
+              <p>{rejectingPharmacyApplication.pharmacy_name}</p>
+              <Field
+                label="Lý do từ chối"
+                value={pharmacyRejectionReason}
+                onChange={setPharmacyRejectionReason}
+                required
+                placeholder="Nhập lý do để nhà thuốc biết cần bổ sung gì"
+              />
+              <button className="btn btn-primary auth-submit" type="submit" disabled={!pharmacyRejectionReason.trim()}>
                 Xác nhận từ chối
               </button>
             </form>

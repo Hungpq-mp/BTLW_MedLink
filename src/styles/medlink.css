@@ -44,6 +44,10 @@
 .searchbox input { flex:1;min-width:0;border:0;outline:0;background:transparent;color:#263a36;font-size:12px; }
 .searchbox input::placeholder { color:#91a0b1; }
 .searchbox button { border:0;background:transparent;color:#66798c;padding:4px;display:grid;place-items:center; }
+.medicine-search { position:relative;z-index:4; }
+.medicine-suggestions { position:absolute;top:calc(100% + 5px);left:0;right:0;max-height:240px;overflow:auto;padding:4px;border:1px solid #e5ece9;border-radius:10px;background:#fff;box-shadow:0 10px 24px #17382b1c; }
+.medicine-suggestion { display:block;width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;color:#263a36;text-align:left;font-size:11px;cursor:pointer; }
+.medicine-suggestion:hover,.medicine-suggestion.active { background:#edf7f3;color:#08745c; }
 .prescription-card { border:1px solid #e9eeed;border-radius:10px;padding:10px 11px 9px;margin-top:11px; }
 .prescription-head { display:flex;align-items:center;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid #f0f2f2;color:#1d4038;font-size:11px;font-weight:700; }
 .prescription-head span { display:flex;align-items:center;gap:6px; }
@@ -81,6 +85,8 @@
 .prescription-editor { padding-top:9px; }
 .prescription-ocr-warning { margin:0 0 7px;color:#8b6a36;font-size:9px;line-height:1.45; }
 .prescription-edit-row { padding:8px 0;border-bottom:1px solid #f0f2f2; }
+.prescription-medicine-search { position:relative;z-index:2; }
+.prescription-medicine-suggestions { max-height:160px; }
 .prescription-edit-row label { display:flex;flex-direction:column;gap:4px;color:#71817d;font-size:9px; }
 .prescription-edit-row input:not([type="checkbox"]) { width:100%;min-width:0;height:31px;padding:0 8px;border:1px solid #e3eae7;border-radius:7px;outline:none;color:#263a35;font-size:10px; }
 .prescription-edit-row input:focus { border-color:#80b7a7;box-shadow:0 0 0 2px #0d725c10; }
@@ -141,6 +147,7 @@
 .map-pin {position:absolute;z-index:1;display:block;transform:translate(-50%,-50%)}.map-pin span {width:31px;height:31px;border:3px solid white;border-radius:50% 50% 50% 4px;background:#0d795f;color:white;display:grid;place-items:center;box-shadow:0 3px 12px #0c5c4735;transform:rotate(-45deg)}.map-pin svg {transform:rotate(45deg)}.pin-2 span {background:#e18a37}.pin-3 span {background:#3977aa}.pin-4 span {background:#0d795f}
 .user-location {position:absolute;left:52%;top:53%;width:22px;height:22px;border-radius:50%;background:#3a8ee8;display:grid;place-items:center;border:4px solid #fff;box-shadow:0 0 0 8px #3a8ee82b,0 2px 7px #193e6540;z-index:2}.user-location i {width:6px;height:6px;border-radius:50%;background:white}
 .map-legend {position:absolute;left:22px;bottom:22px;background:#ffffffeb;border:1px solid #e8eeeb;border-radius:9px;display:flex;gap:15px;padding:10px 12px;color:#71817d;font-size:10px;box-shadow:0 3px 12px #14372d0c}.map-legend span {display:flex;align-items:center;gap:6px}.legend-dot {width:8px;height:8px;border-radius:50%;display:inline-block}.pharmacy-dot{background:#0d795f}.user-dot{background:#3a8ee8}.share-dot{background:#e18a37}.map-expand {position:absolute;right:22px;bottom:22px}.map-attribution {position:absolute;right:8px;bottom:5px;color:#9aa6a0;font-size:8px}.mobile-map-toggle {display:none}
+.map-overlays-hidden .map-legend {display:none}
 .share-heading { min-height:82px; }.free-pill { border-radius:18px;background:#edf7f3;color:#08745c;font-size:11px;padding:6px 11px;font-weight:700; }
 .segmented {display:flex;padding:4px;background:#f1f5f8;border-radius:9px;margin:0 0 18px;}.segment {flex:1;border:0;background:transparent;border-radius:7px;height:34px;color:#708198;font-size:11px;}.segment.active {background:#fff;color:#243a35;box-shadow:0 1px 4px #183b3012;font-weight:700;}
 .share-search {height:42px;}.safety-note {font-size:10px;color:#899aa9;line-height:1.5;margin:10px 0 13px;}.shared-list {margin:0 -20px;}.shared-card {padding:17px 20px 15px 21px;border-bottom:1px solid #edf1ef;}.shared-card.selected {border-left:2px solid #0a8064;padding-left:19px;}.shared-card-top span {color:#788c9f;font-size:10px;white-space:nowrap;}.shared-detail {font-size:11px;color:#627578;margin:7px 0 10px;}.verification {display:flex;align-items:center;gap:5px;font-size:10px;margin:0 0 13px;}.verification.verified{color:#08745c}.verification.ai{color:#347caf}.share-actions .primary-action {max-width:272px;height:36px;font-size:11px;}.share-actions .secondary-action {height:36px;font-size:11px;padding:0 12px;}.privacy-note {display:flex;align-items:flex-start;gap:7px;color:#8c9fb1;font-size:10px;line-height:1.55;margin:18px 0 4px;}.privacy-note span {font-size:12px;}
@@ -223,6 +230,7 @@
 .help-icon { width:42px; height:42px; flex:0 0 auto; }
 .emergency-disclaimer { align-items:flex-start; margin:15px 0 8px; color:#374c46; font-size:13px; line-height:1.5; }
 .emergency-disclaimer svg { flex:0 0 auto; }
+.emergency-situation-guidance { margin:0 0 12px; padding:10px 11px; border:1px solid #f1d8d5; border-radius:9px; background:#fff7f6; color:#81413c; font-size:12px; line-height:1.5; }
 .firstaid-content h2 { font-size:20px; }
 .firstaid-content>p,.firstaid-content ol p { color:#3f554f; font-size:14px; line-height:1.55; }
 .firstaid-content ol b { font-size:15px; }

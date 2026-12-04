@@ -22,6 +22,19 @@ export function emergencySelect(hasReference: boolean): string {
            e.called_ambulance,
            e.hospital_id,
            facility.name AS hospital_name,
+           e.age_group,
+           e.conscious,
+           e.breathing,
+           e.heavy_bleeding,
+           e.reason_code,
+           e.risk_level,
+           e.location_accuracy_m,
+           e.address_text,
+           profile.blood_type AS blood_type,
+           profile.conditions AS medical_conditions,
+           profile.allergies,
+           profile.carried_medications,
+           profile.notes AS medical_notes,
            e.created_at,
            e.updated_at,
            ${locationSelect('e.initial_location')}
@@ -29,5 +42,8 @@ export function emergencySelect(hasReference: boolean): string {
     FROM emergency.sos_case e
     LEFT JOIN core.app_user patient ON patient.id = e.patient_user_id
     LEFT JOIN emergency.facility ON facility.id = e.hospital_id
+    LEFT JOIN emergency.medical_profile profile
+      ON profile.user_id = COALESCE(e.patient_user_id, e.reporter_user_id)
+     AND profile.share_with_dispatch
   `;
 }

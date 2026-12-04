@@ -49,7 +49,7 @@ export default function HospitalRegistrationPage() {
           ) : (
             <form onSubmit={submit}>
               {error && <div className="notice notice-error">{error}</div>}
-              <Field label="Tên bệnh viện" value={data.hospitalName} onChange={(v) => update('hospitalName', v)} required />
+              <Field label="Tên bệnh viện" value={data.hospitalName} onChange={(v) => update('hospitalName', v)} required suggestionType="organization" />
               <Field label="Mã số / giấy phép hoạt động" value={data.licenseNo} onChange={(v) => update('licenseNo', v)} required />
               <Field label="Địa chỉ" value={data.address} onChange={(v) => update('address', v)} required />
               <Field label="Số điện thoại bệnh viện" value={data.phone} onChange={(v) => update('phone', v)} required />

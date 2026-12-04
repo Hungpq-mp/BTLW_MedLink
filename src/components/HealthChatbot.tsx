@@ -15,7 +15,7 @@ interface ChatMessage {
   content: string;
 }
 
-export default function HealthChatbot({ audience }: { audience: 'patient' | 'staff' }) {
+export default function HealthChatbot({ audience, hidden = false }: { audience: 'patient' | 'staff'; hidden?: boolean }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -23,6 +23,10 @@ export default function HealthChatbot({ audience }: { audience: 'patient' | 'sta
   const [error, setError] = useState('');
   const messagesContainer = useRef<HTMLDivElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
+
+  useEffect(() => {
+    if (hidden) setOpen(false);
+  }, [hidden]);
 
   useEffect(() => {
     const container = messagesContainer.current;
@@ -69,6 +73,8 @@ export default function HealthChatbot({ audience }: { audience: 'patient' | 'sta
       formRef.current?.requestSubmit();
     }
   };
+
+  if (hidden) return null;
 
   return (
     <div className={styles.widget}>
