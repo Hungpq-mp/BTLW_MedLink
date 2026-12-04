@@ -4,7 +4,7 @@ import { query, withTransaction } from '@/server/db';
 import { emergencySelect } from '@/server/emergencies';
 import { HttpError, readBody } from '@/server/http';
 
-export const GET = authed(['patient', 'staff', 'hospital_admin', 'admin'], async (req, { user }) => {
+export const GET = authed(['patient', 'staff', 'hospital_admin', 'department_admin', 'doctor', 'nurse', 'pharmacist', 'admin', 'super_admin', 'ops_admin', 'medical_reviewer'], async (req, { user }) => {
   const params = req.nextUrl.searchParams;
   const lat = Number(params.get('lat'));
   const lng = Number(params.get('lng'));
@@ -12,12 +12,23 @@ export const GET = authed(['patient', 'staff', 'hospital_admin', 'admin'], async
   const patientFilter = user.role === 'patient'
     ? 'WHERE e.reporter_user_id = $1 OR e.patient_user_id = $1'
     : '';
-  const patientParams = user.role === 'patient' ? [user.id] : undefined;
+  const staffFilter = ['staff','hospital_admin','department_admin','doctor','nurse','pharmacist'].includes(user.role)
+    ? `WHERE e.assignee_id=$1
+       OR e.reporter_user_id=$1
+       OR e.hospital_id IN (
+         SELECT f.id FROM emergency.facility f
+         JOIN core.organization o ON o.id=f.org_id
+         JOIN core.org_member m ON m.org_id=o.id
+         WHERE m.user_id=$1 AND m.active
+       )`
+    : '';
   const rows = user.role === 'patient'
     ? await query(
         `${emergencySelect(false)} ${patientFilter} ORDER BY e.created_at DESC`,
-        patientParams,
+        [user.id],
       )
+    : user.role !== 'admin' && user.role !== 'super_admin' && user.role !== 'ops_admin' && user.role !== 'medical_reviewer'
+    ? await query(`${emergencySelect(false)} ${staffFilter} ORDER BY e.created_at DESC`, [user.id])
     : hasRef
     ? await query(`${emergencySelect(true)} ORDER BY e.created_at DESC`, [lng, lat])
     : await query(`${emergencySelect(false)} ORDER BY e.created_at DESC`);

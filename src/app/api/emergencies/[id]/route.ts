@@ -13,7 +13,7 @@ const SOS_STATUS: Record<string, string> = {
   completed: 'closed',
 };
 
-export const PATCH = authed<Params>(['staff', 'admin'], async (req, { user, params }) => {
+export const PATCH = authed<Params>(['staff', 'hospital_admin', 'department_admin', 'doctor', 'nurse', 'pharmacist', 'admin', 'super_admin', 'ops_admin', 'medical_reviewer'], async (req, { user, params }) => {
   const body = await readBody(req);
   await withTransaction(async (client) => {
     const current = await client.query<{
@@ -28,6 +28,24 @@ export const PATCH = authed<Params>(['staff', 'admin'], async (req, { user, para
     );
     const row = current.rows[0];
     if (!row) throw new HttpError(404, 'Không tìm thấy ca cấp cứu.');
+    const privileged = ['admin','super_admin','ops_admin','medical_reviewer'].includes(user.role);
+    if (!privileged) {
+      const scoped = await client.query<{ allowed: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM emergency.sos_case e
+           LEFT JOIN emergency.facility f ON f.id=e.hospital_id
+           LEFT JOIN core.organization o ON o.id=f.org_id
+           LEFT JOIN core.org_member m ON m.org_id=o.id AND m.user_id=$2 AND m.active
+           WHERE e.id=$1
+             AND (e.assignee_id=$2 OR e.reporter_user_id=$2 OR m.user_id IS NOT NULL)
+         ) AS allowed`,
+        [params.id, user.id],
+      );
+      if (!scoped.rows[0]?.allowed) {
+        throw new HttpError(403, 'Bạn không có quyền xử lý ca cấp cứu này.');
+      }
+    }
     const previousStatus = Object.entries(SOS_STATUS).find(([, value]) => value === row.status)?.[0] ?? 'open';
     const calledDoctor = body.calledDoctor === undefined ? row.called_doctor : body.calledDoctor;
     const calledAmbulance = body.calledAmbulance === undefined ? row.called_ambulance : body.calledAmbulance;

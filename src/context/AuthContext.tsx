@@ -70,6 +70,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const goAuth = useCallback(() => {
     if ((user && isStaffRole(user.role)) || user?.role === 'admin'
+      || user?.role === 'ops_admin' || user?.role === 'medical_reviewer'
+      || user?.role === 'content_moderator'
       || user?.role === 'super_admin' || user?.role === 'hospital_admin'
       || user?.role === 'department_admin') {
       router.push(homeForRole(user.role));

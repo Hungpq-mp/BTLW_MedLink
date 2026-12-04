@@ -21,14 +21,16 @@
 ## Tính năng
 
 - **Xác thực và phân quyền**: đăng ký, đăng nhập, quên/đặt lại/đổi mật khẩu; đăng ký nhân viên và đăng ký cơ sở y tế chờ duyệt.
-- **Bốn nhóm vai trò**, mỗi nhóm có trang chủ riêng:
+- **Nhóm vai trò và phạm vi truy cập**, mỗi nhóm có trang chủ riêng:
 
   | Vai trò | Trang chủ | Mô tả |
   |---|---|---|
   | `patient` | `/patient` | Bệnh nhân: tra cứu thuốc, lưu đơn thuốc, gửi yêu cầu, báo cấp cứu |
   | `staff` | `/dashboard` | Nhân viên y tế: xử lý yêu cầu, tồn kho, cấp cứu |
   | `hospital_admin`, `department_admin` | `/hospital-admin` | Quản trị bệnh viện: khoa/phòng, nhân sự, duyệt yêu cầu tham gia |
-  | `admin`, `super_admin` | `/admin` | Quản trị hệ thống: bệnh viện, thuốc, người dùng, yêu cầu, cấp cứu, hồ sơ đăng ký |
+  | `admin`, `super_admin`, `ops_admin` | `/admin` | Quản trị vận hành hệ thống: bệnh viện, người dùng, nhân sự và hồ sơ đăng ký |
+  | `medical_reviewer` | `/admin` | Xem và xử lý dữ liệu cấp cứu theo quyền chuyên môn |
+  | `content_moderator` | `/admin` | Kiểm duyệt nội dung thuốc và tin chia sẻ |
 
 - **Thuốc và tồn kho**: danh mục thuốc, lô/tồn kho, yêu cầu chia sẻ thuốc (tự trừ/hoàn kho khi đổi trạng thái).
 - **Cấp cứu và bản đồ**: báo cấp cứu, tìm bệnh viện gần nhất, dẫn đường qua Vietmap.

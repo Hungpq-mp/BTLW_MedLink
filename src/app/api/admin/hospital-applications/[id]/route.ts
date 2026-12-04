@@ -129,18 +129,33 @@ export const PATCH = authed<{ id: string }>(['admin'], async (req, { user, param
 
     const phone = normalizePhone(row.phone);
     const representativePhone = normalizePhone(row.representative_phone);
-    const createdUser = await client.query<{ id: string }>(
-      `INSERT INTO core.app_user (phone_e164, display_name, email, status, must_change_password)
-       VALUES ($1,$2,$3,'active',true)
-       RETURNING id`,
-      [representativePhone, String(row.representative_name), String(row.contact_email).toLowerCase()],
+    const existingUser = await client.query<{ id: string }>(
+      `SELECT id FROM core.app_user WHERE lower(email)=lower($1) LIMIT 1 FOR SHARE`,
+      [String(row.contact_email)],
     );
-    const userId = createdUser.rows[0].id;
-    await client.query(
-      `INSERT INTO core.auth_identity (user_id, username, password_hash)
-       VALUES ($1,$2,$3)`,
-      [userId, String(row.requested_username), initialPasswordHash],
-    );
+    let userId: string;
+    if (existingUser.rows[0]) {
+      userId = existingUser.rows[0].id;
+      await client.query(
+        `UPDATE core.app_user
+         SET status='active', phone_e164=COALESCE($1,phone_e164), display_name=$2
+         WHERE id=$3`,
+        [representativePhone, String(row.representative_name), userId],
+      );
+    } else {
+      const createdUser = await client.query<{ id: string }>(
+        `INSERT INTO core.app_user (phone_e164, display_name, email, status, must_change_password)
+         VALUES ($1,$2,$3,'active',true)
+         RETURNING id`,
+        [representativePhone, String(row.representative_name), String(row.contact_email).toLowerCase()],
+      );
+      userId = createdUser.rows[0].id;
+      await client.query(
+        `INSERT INTO core.auth_identity (user_id, username, password_hash)
+         VALUES ($1,$2,$3)`,
+        [userId, String(row.requested_username), initialPasswordHash],
+      );
+    }
     const organization = await client.query<{ id: string }>(
       `INSERT INTO core.organization (
          name, type, tax_code, address_text, phone, status, verified_at, verified_by

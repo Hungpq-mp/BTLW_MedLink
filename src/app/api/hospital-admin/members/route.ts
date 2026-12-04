@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
-import { authed, hospitalInitialPasswordHash, normalizePhone, requireHospitalAdmin, USER_SELECT } from '@/server/auth';
+import { authed, getDepartmentIdForUser, hospitalInitialPasswordHash, normalizePhone, requireHospitalAdmin, USER_SELECT } from '@/server/auth';
 import { query, withTransaction } from '@/server/db';
 import { HttpError, isUniqueViolation, readBody } from '@/server/http';
 
 const allowedRoles = new Set(['doctor', 'nurse', 'pharmacist', 'staff', 'department_admin']);
 
-export const GET = authed(['staff', 'hospital_admin'], async (_req, { user }) => {
+export const GET = authed(['staff', 'hospital_admin', 'department_admin'], async (_req, { user }) => {
   const hospitalId = await requireHospitalAdmin(user);
+  const departmentId = await getDepartmentIdForUser(user);
   const result = await query(
     `SELECT u.id, u.display_name AS name, u.email, u.phone_e164 AS phone,
             u.status, m.role, m.position, m.department_id, m.active, m.license_no,
@@ -14,15 +15,18 @@ export const GET = authed(['staff', 'hospital_admin'], async (_req, { user }) =>
      FROM core.org_member m
      JOIN core.app_user u ON u.id = m.user_id
      LEFT JOIN core.hospital_department d ON d.id = m.department_id
-     WHERE m.org_id = $1 AND u.deleted_at IS NULL
+     WHERE m.org_id = $1
+       AND u.deleted_at IS NULL
+       AND ($2::uuid IS NULL OR m.department_id=$2)
      ORDER BY m.created_at DESC`,
-    [hospitalId],
+    [hospitalId, departmentId],
   );
   return NextResponse.json(result.rows);
 });
 
-export const POST = authed(['staff', 'hospital_admin'], async (req, { user }) => {
+export const POST = authed(['staff', 'hospital_admin', 'department_admin'], async (req, { user }) => {
   const hospitalId = await requireHospitalAdmin(user);
+  const departmentId = await getDepartmentIdForUser(user);
   const body = await readBody(req);
   const name = String(body.name || '').trim();
   const username = String(body.username || '').trim();
@@ -30,6 +34,12 @@ export const POST = authed(['staff', 'hospital_admin'], async (req, { user }) =>
   const role = String(body.role || 'staff');
   if (!name || !username || !email) throw new HttpError(400, 'Cần họ tên, tên đăng nhập và email.');
   if (!allowedRoles.has(role)) throw new HttpError(400, 'Không thể cấp vai trò này.');
+  if (user.role === 'department_admin') {
+    if (!departmentId) throw new HttpError(403, 'Quản trị khoa/phòng chưa được liên kết với khoa/phòng.');
+    if (body.departmentId && String(body.departmentId) !== departmentId) {
+      throw new HttpError(403, 'Không thể thêm nhân viên ngoài khoa/phòng được giao.');
+    }
+  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'Email không hợp lệ.');
   const initialPasswordHash = await hospitalInitialPasswordHash();
 
@@ -50,7 +60,8 @@ export const POST = authed(['staff', 'hospital_admin'], async (req, { user }) =>
         `INSERT INTO core.org_member (
            org_id, user_id, role, license_no, position, department_id, active
          ) VALUES ($1,$2,$3,$4,$5,$6,true)`,
-        [hospitalId, userId, role, body.license || null, body.position || null, body.departmentId || null],
+        [hospitalId, userId, role, body.license || null, body.position || null,
+          user.role === 'department_admin' ? departmentId : body.departmentId || null],
       );
       await client.query(
         `INSERT INTO core.user_role (user_id, role_code, granted_by)

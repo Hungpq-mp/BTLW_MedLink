@@ -4,7 +4,7 @@ import { withTransaction } from '@/server/db';
 import { HttpError, isUniqueViolation, readBody } from '@/server/http';
 import { sendMail } from '@/server/mail';
 
-export const POST = authed(['admin'], async (req) => {
+export const POST = authed(['admin'], async (req, { user }) => {
   const { name, username, email, phone, hospital, license, password } = await readBody(req);
   if (!name || !username || !email || !hospital) {
     throw new HttpError(400, 'Cần họ tên, tên đăng nhập, email và đơn vị.');

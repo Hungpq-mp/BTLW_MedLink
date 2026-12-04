@@ -34,9 +34,18 @@ export const GET = authed(['staff', 'admin'], async (_req, { user }) => {
   const result = await query<ProductUnitRow>(
     `SELECT p.id AS product_id, p.name AS product_name, p.base_unit,
             u.id AS unit_id, u.name AS unit_name, u.to_base_qty,
-            COALESCE(SUM(FLOOR(
-              CASE WHEN b.id IS NOT NULL THEN s.qty_base::numeric ELSE 0 END / u.to_base_qty
-            )), 0)::integer AS available_quantity,
+            GREATEST(
+              COALESCE(SUM(FLOOR(
+                CASE WHEN b.id IS NOT NULL THEN s.qty_base::numeric ELSE 0 END / u.to_base_qty
+              )), 0)
+              - COALESCE((
+                SELECT SUM(r.qty_base)::integer
+                FROM pharmacy.reservation r
+                WHERE r.pharmacy_id=p.pharmacy_id AND r.product_id=p.id
+                  AND r.status IN ('pending','confirmed') AND r.expires_at>now()
+              ), 0) / u.to_base_qty,
+              0
+            )::integer AS available_quantity,
             price.price_vnd::double precision AS unit_price_vnd
      FROM pharmacy.product p
      JOIN pharmacy.product_unit u ON u.product_id = p.id AND u.sellable

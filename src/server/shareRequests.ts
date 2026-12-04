@@ -184,6 +184,9 @@ export async function transitionRequest(
     }
 
     if (status === 'accepted' && row.status !== 'confirmed') {
+      if (row.status === 'picked_up' || row.status === 'cancelled' || row.status === 'expired') {
+        throw new HttpError(409, 'Phiếu giữ hàng đã kết thúc.');
+      }
       const stock = await client.query<{ qty_base: number }>(
         `SELECT s.qty_base
          FROM pharmacy.stock s
@@ -206,9 +209,58 @@ export async function transitionRequest(
         throw new HttpError(400, stockErrorMessage);
       }
     }
+    if (status === 'picked_up') {
+      const pickup = await client.query<{ status: string; expires_at: string }>(
+        `SELECT status, expires_at FROM pharmacy.reservation WHERE id=$1 FOR UPDATE`,
+        [id],
+      );
+      if (pickup.rows[0]?.status !== 'confirmed') {
+        throw new HttpError(409, 'Chỉ phiếu đã xác nhận mới có thể ghi nhận nhận thuốc.');
+      }
+      if (new Date(pickup.rows[0].expires_at).getTime() <= Date.now()) {
+        await client.query(`UPDATE pharmacy.reservation SET status='expired' WHERE id=$1`, [id]);
+        throw new HttpError(409, 'Phiếu giữ hàng đã hết hạn.');
+      }
+      const stock = await client.query<{ pharmacy_id: string; batch_id: string; qty_base: number }>(
+        `SELECT s.pharmacy_id, s.batch_id, s.qty_base
+         FROM pharmacy.stock s
+         JOIN pharmacy.batch b ON b.id=s.batch_id
+         WHERE s.product_id=$1 AND s.pharmacy_id=$2
+           AND b.expiry_date>=current_date AND s.qty_base>0
+         ORDER BY b.expiry_date, b.created_at
+         FOR UPDATE OF s`,
+        [row.product_id, row.pharmacy_id],
+      );
+      let remaining = row.qty_base;
+      for (const batch of stock.rows) {
+        if (remaining <= 0) break;
+        const sold = Math.min(batch.qty_base, remaining);
+        await client.query(
+          `INSERT INTO pharmacy.stock_movement (
+             pharmacy_id, product_id, batch_id, movement_type, qty_base_delta,
+             ref_type, ref_id, reason, created_by
+           ) VALUES ($1,$2,$3,'sale',$4,'reservation',$5,'Nhận thuốc theo phiếu giữ hàng',$6)`,
+          [row.pharmacy_id, row.product_id, batch.batch_id, -sold, id, onlyOwnerId ?? row.user_id],
+        );
+        remaining -= sold;
+      }
+      if (remaining > 0) throw new HttpError(400, stockErrorMessage);
+      await client.query(
+        `UPDATE pharmacy.reservation SET status='picked_up' WHERE id=$1`,
+        [id],
+      );
+      return { id: `pharmacy:${id}`, status: 'picked_up' };
+    }
+    if (status === 'expired') {
+      await client.query(
+        `UPDATE pharmacy.reservation SET status='expired' WHERE id=$1 AND status IN ('pending','confirmed')`,
+        [id],
+      );
+      return { id: `pharmacy:${id}`, status: 'expired' };
+    }
     const pharmacyStatus = status === 'accepted'
       ? 'confirmed'
-      : status === 'declined'
+      : status === 'declined' || status === 'cancelled'
         ? 'cancelled'
         : 'pending';
     const saved = await client.query(

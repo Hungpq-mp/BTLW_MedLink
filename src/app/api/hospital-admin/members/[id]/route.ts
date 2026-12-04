@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
-import { authed, requireHospitalAdmin } from '@/server/auth';
+import { authed, getDepartmentIdForUser, requireHospitalAdmin } from '@/server/auth';
 import { withTransaction } from '@/server/db';
 import { HttpError, readBody } from '@/server/http';
 
-export const PATCH = authed<{ id: string }>(['staff', 'hospital_admin'], async (req, { user, params }) => {
+export const PATCH = authed<{ id: string }>(['staff', 'hospital_admin', 'department_admin'], async (req, { user, params }) => {
   const hospitalId = await requireHospitalAdmin(user);
+  const departmentId = await getDepartmentIdForUser(user);
   const body = await readBody(req);
   if (params.id === user.id) throw new HttpError(400, 'Không thể thay đổi tài khoản quản trị đang đăng nhập.');
 
@@ -21,6 +22,12 @@ export const PATCH = authed<{ id: string }>(['staff', 'hospital_admin'], async (
       [hospitalId, params.id],
     );
     if (!member.rows[0]) throw new HttpError(404, 'Nhân viên không thuộc bệnh viện này.');
+    if (departmentId && member.rows[0].department_id !== departmentId) {
+      throw new HttpError(403, 'Nhân viên không thuộc khoa/phòng được quản lý.');
+    }
+    if (departmentId && body.departmentId !== undefined && String(body.departmentId || '') !== departmentId) {
+      throw new HttpError(403, 'Không thể chuyển nhân viên sang khoa/phòng khác.');
+    }
 
     if (body.status) {
       if (!['active', 'suspended'].includes(String(body.status))) throw new HttpError(400, 'Trạng thái không hợp lệ.');

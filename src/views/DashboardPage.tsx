@@ -62,7 +62,10 @@ const emergencyReasonLabels: Record<string, string> = {
 const requestStatusMeta = {
   pending: { label: 'Chờ duyệt', tone: 'gold' },
   accepted: { label: 'Đã chấp nhận', tone: 'mint' },
-  declined: { label: 'Đã từ chối', tone: 'rose' }
+  declined: { label: 'Đã từ chối', tone: 'rose' },
+  picked_up: { label: 'Đã nhận thuốc', tone: 'mint' },
+  expired: { label: 'Đã hết hạn', tone: 'rose' },
+  cancelled: { label: 'Đã hủy', tone: 'rose' }
 };
 
 interface DashboardPageProps {

@@ -84,13 +84,16 @@ export const PATCH = authed<Params>(['staff', 'admin', 'patient'], async (req, {
              quantity_base = COALESCE($2, quantity_base),
              expiry_date = COALESCE($3, expiry_date),
              notes = COALESCE($4, notes),
-             status = COALESCE($5, status)
-         WHERE id = $6`,
+             dosage_form = COALESCE($5, dosage_form),
+             status = COALESCE($6, status),
+             updated_at = now()
+         WHERE id = $7`,
         [
           body.name === undefined ? null : String(body.name).trim(),
           body.quantity === undefined ? null : Number(body.quantity),
           body.expiry ?? null,
           body.notes === undefined ? null : body.notes,
+          body.form === undefined ? null : String(body.form).trim() || null,
           listingStatus,
           params.id,
         ],

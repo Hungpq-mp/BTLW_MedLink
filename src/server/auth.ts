@@ -18,11 +18,28 @@ export const USER_SELECT = `
       WHEN EXISTS (
         SELECT 1
         FROM core.user_role ur
-        WHERE ur.user_id = u.id
-          AND ur.role_code IN ('super_admin','ops_admin','medical_reviewer','content_moderator')
+        WHERE ur.user_id=u.id AND ur.role_code='super_admin'
           AND ur.revoked_at IS NULL
           AND (ur.expires_at IS NULL OR ur.expires_at > now())
       ) THEN 'super_admin'
+      WHEN EXISTS (
+        SELECT 1 FROM core.user_role ur
+        WHERE ur.user_id=u.id AND ur.role_code='ops_admin'
+          AND ur.revoked_at IS NULL
+          AND (ur.expires_at IS NULL OR ur.expires_at > now())
+      ) THEN 'ops_admin'
+      WHEN EXISTS (
+        SELECT 1 FROM core.user_role ur
+        WHERE ur.user_id=u.id AND ur.role_code='medical_reviewer'
+          AND ur.revoked_at IS NULL
+          AND (ur.expires_at IS NULL OR ur.expires_at > now())
+      ) THEN 'medical_reviewer'
+      WHEN EXISTS (
+        SELECT 1 FROM core.user_role ur
+        WHERE ur.user_id=u.id AND ur.role_code='content_moderator'
+          AND ur.revoked_at IS NULL
+          AND (ur.expires_at IS NULL OR ur.expires_at > now())
+      ) THEN 'content_moderator'
       WHEN EXISTS (
         SELECT 1
         FROM core.user_role ur
@@ -148,6 +165,7 @@ export async function requireUser(req: NextRequest): Promise<User> {
 export function assertRole(user: User, roles: UserRole[]): void {
   const compatibleRoles = [...roles];
   if (user.role === 'super_admin' && roles.includes('admin')) compatibleRoles.push('super_admin');
+  if (user.role === 'ops_admin' && roles.includes('admin')) compatibleRoles.push('ops_admin');
   if (isStaffRole(user.role) && roles.includes('staff')) compatibleRoles.push(user.role);
   if (!compatibleRoles.includes(user.role)) {
     throw new HttpError(403, 'Bạn không có quyền thực hiện thao tác này.');
@@ -183,12 +201,25 @@ export async function getHospitalIdForUser(user: User): Promise<string | null> {
 }
 
 export async function requireHospitalAdmin(user: User): Promise<string> {
-  if (user.role !== 'hospital_admin') {
-    throw new HttpError(403, 'Chỉ Hospital Admin mới được thực hiện thao tác này.');
+  if (!['hospital_admin', 'department_admin'].includes(user.role)) {
+    throw new HttpError(403, 'Chỉ quản trị bệnh viện hoặc khoa/phòng mới được thực hiện thao tác này.');
   }
   const hospitalId = await getHospitalIdForUser(user);
   if (!hospitalId) throw new HttpError(403, 'Tài khoản chưa được liên kết với bệnh viện đang hoạt động.');
   return hospitalId;
+}
+
+export async function getDepartmentIdForUser(user: User): Promise<string | null> {
+  if (user.role !== 'department_admin') return null;
+  const result = await query<{ department_id: string }>(
+    `SELECT m.department_id
+     FROM core.org_member m
+     WHERE m.user_id=$1 AND m.active AND m.revoked_at IS NULL
+       AND m.role='department_admin' AND m.department_id IS NOT NULL
+     ORDER BY m.created_at DESC LIMIT 1`,
+    [user.id],
+  );
+  return result.rows[0]?.department_id ?? null;
 }
 
 interface AuthedContext<P> {

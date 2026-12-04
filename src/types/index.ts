@@ -1,5 +1,8 @@
 export type UserRole =
   | 'super_admin'
+  | 'ops_admin'
+  | 'medical_reviewer'
+  | 'content_moderator'
   | 'hospital_admin'
   | 'department_admin'
   | 'doctor'
@@ -10,7 +13,7 @@ export type UserRole =
   | 'admin';
 export type UserStatus = 'active' | 'pending' | 'suspended';
 export type MedicineStatus = 'available' | 'pending' | 'reserved';
-export type RequestStatus = 'pending' | 'accepted' | 'declined';
+export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'picked_up' | 'expired' | 'cancelled';
 export type EmergencyStatus = 'open' | 'pending' | 'completed';
 export type AuthMode = 'login' | 'register';
 

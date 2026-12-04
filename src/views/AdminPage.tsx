@@ -38,6 +38,9 @@ const adminNav: [string, LucideIcon][] = [
 
 const userRoleLabel: Record<UserRole, string> = {
   super_admin: 'Quản trị hệ thống',
+  ops_admin: 'Quản trị vận hành',
+  medical_reviewer: 'Duyệt cấp cứu',
+  content_moderator: 'Kiểm duyệt nội dung',
   hospital_admin: 'Quản trị bệnh viện',
   department_admin: 'Quản trị khoa/phòng',
   doctor: 'Bác sĩ',

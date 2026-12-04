@@ -3,7 +3,7 @@ import { authed, requireHospitalAdmin } from '@/server/auth';
 import { query } from '@/server/db';
 import { HttpError, readBody } from '@/server/http';
 
-export const GET = authed(['staff', 'hospital_admin'], async (_req, { user }) => {
+export const GET = authed(['staff', 'hospital_admin', 'department_admin'], async (_req, { user }) => {
   const hospitalId = await requireHospitalAdmin(user);
   const result = await query(
     `SELECT id, name, code, description, active, created_at AS "createdAt"
@@ -13,8 +13,11 @@ export const GET = authed(['staff', 'hospital_admin'], async (_req, { user }) =>
   return NextResponse.json(result.rows);
 });
 
-export const POST = authed(['staff', 'hospital_admin'], async (req, { user }) => {
+export const POST = authed(['staff', 'hospital_admin', 'department_admin'], async (req, { user }) => {
   const hospitalId = await requireHospitalAdmin(user);
+  if (user.role === 'department_admin') {
+    throw new HttpError(403, 'Quản trị khoa/phòng không được tạo khoa/phòng mới.');
+  }
   const body = await readBody(req);
   const name = String(body.name || '').trim();
   if (!name) throw new HttpError(400, 'Cần tên khoa/phòng.');

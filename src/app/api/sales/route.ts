@@ -177,7 +177,15 @@ export const POST = authed(['staff', 'admin'], async (req, { user }) => {
          FOR UPDATE OF s`,
         [pharmacyId, medicineId],
       );
-      const available = batches.rows.reduce((sum, row) => sum + Math.floor(row.qty_base / toBaseQty), 0);
+      const reserved = await client.query<{ quantity: number }>(
+        `SELECT COALESCE(SUM(qty_base),0)::integer AS quantity
+         FROM pharmacy.reservation
+         WHERE pharmacy_id=$1 AND product_id=$2
+           AND status IN ('pending','confirmed') AND expires_at>now()`,
+        [pharmacyId, medicineId],
+      );
+      const physicalUnits = batches.rows.reduce((sum, row) => sum + row.qty_base, 0);
+      const available = Math.floor((physicalUnits - reserved.rows[0].quantity) / toBaseQty);
       if (available < quantity) throw new HttpError(400, `Thuốc "${product.rows[0].name}" không đủ tồn kho.`);
 
       for (const batch of batches.rows) {
