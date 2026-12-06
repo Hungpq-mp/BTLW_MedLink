@@ -443,8 +443,10 @@ function SearchPanel({
         const priceB = b.totalPrice ?? Number.POSITIVE_INFINITY
         if (priceA !== priceB) return priceA - priceB
       }
-      if (sort === 'nearest' && a.distance !== null && b.distance !== null && a.distance !== b.distance) {
-        return a.distance - b.distance
+      if (sort === 'nearest') {
+        const distanceA = a.distance ?? Number.POSITIVE_INFINITY
+        const distanceB = b.distance ?? Number.POSITIVE_INFINITY
+        if (distanceA !== distanceB) return distanceA - distanceB
       }
       return a.name.localeCompare(b.name, 'vi')
     })
