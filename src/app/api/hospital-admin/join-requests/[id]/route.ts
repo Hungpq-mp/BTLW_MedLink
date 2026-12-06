@@ -3,7 +3,7 @@ import { authed, getDepartmentIdForUser, hospitalInitialPasswordHash, requireHos
 import { withTransaction } from '@/server/db';
 import { HttpError, readBody } from '@/server/http';
 
-export const PATCH = authed<{ id: string }>(['staff', 'hospital_admin', 'department_admin'], async (req, { user, params }) => {
+export const PATCH = authed<{ id: string }>(['hospital_admin', 'department_admin'], async (req, { user, params }) => {
   const hospitalId = await requireHospitalAdmin(user);
   const departmentId = await getDepartmentIdForUser(user);
   const body = await readBody(req);
@@ -21,6 +21,14 @@ export const PATCH = authed<{ id: string }>(['staff', 'hospital_admin', 'departm
     const row = result.rows[0] as Record<string, unknown>;
     if (departmentId && row.department_id !== departmentId) {
       throw new HttpError(403, 'Yêu cầu không thuộc khoa/phòng được quản lý.');
+    }
+    if (row.department_id) {
+      const department = await client.query<{ id: string }>(
+        `SELECT id FROM core.hospital_department
+         WHERE id=$1 AND hospital_id=$2 AND active`,
+        [row.department_id, hospitalId],
+      );
+      if (!department.rows[0]) throw new HttpError(404, 'Khoa/phòng của yêu cầu không thuộc bệnh viện này.');
     }
 
     if (action === 'reject') {

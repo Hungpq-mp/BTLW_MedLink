@@ -28,6 +28,9 @@ export const PATCH = authed<Params>(['staff', 'hospital_admin', 'department_admi
     );
     const row = current.rows[0];
     if (!row) throw new HttpError(404, 'Không tìm thấy ca cấp cứu.');
+    if (row.status === 'closed') {
+      throw new HttpError(409, 'Ca cấp cứu đã đóng, không thể cập nhật.');
+    }
     const privileged = ['admin','super_admin','ops_admin','medical_reviewer'].includes(user.role);
     if (!privileged) {
       const scoped = await client.query<{ allowed: boolean }>(

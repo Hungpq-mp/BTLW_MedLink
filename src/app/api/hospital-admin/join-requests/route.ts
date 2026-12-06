@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { authed, getDepartmentIdForUser, requireHospitalAdmin } from '@/server/auth';
 import { query } from '@/server/db';
 
-export const GET = authed(['staff', 'hospital_admin', 'department_admin'], async (_req, { user }) => {
+export const GET = authed(['hospital_admin', 'department_admin'], async (_req, { user }) => {
   const hospitalId = await requireHospitalAdmin(user);
   const departmentId = await getDepartmentIdForUser(user);
   const result = await query(

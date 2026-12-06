@@ -5,7 +5,7 @@ import { HttpError, isUniqueViolation, readBody } from '@/server/http';
 
 const allowedRoles = new Set(['doctor', 'nurse', 'pharmacist', 'staff', 'department_admin']);
 
-export const GET = authed(['staff', 'hospital_admin', 'department_admin'], async (_req, { user }) => {
+export const GET = authed(['hospital_admin', 'department_admin'], async (_req, { user }) => {
   const hospitalId = await requireHospitalAdmin(user);
   const departmentId = await getDepartmentIdForUser(user);
   const result = await query(
@@ -24,7 +24,7 @@ export const GET = authed(['staff', 'hospital_admin', 'department_admin'], async
   return NextResponse.json(result.rows);
 });
 
-export const POST = authed(['staff', 'hospital_admin', 'department_admin'], async (req, { user }) => {
+export const POST = authed(['hospital_admin', 'department_admin'], async (req, { user }) => {
   const hospitalId = await requireHospitalAdmin(user);
   const departmentId = await getDepartmentIdForUser(user);
   const body = await readBody(req);
@@ -39,6 +39,17 @@ export const POST = authed(['staff', 'hospital_admin', 'department_admin'], asyn
     if (body.departmentId && String(body.departmentId) !== departmentId) {
       throw new HttpError(403, 'Không thể thêm nhân viên ngoài khoa/phòng được giao.');
     }
+  }
+  const targetDepartmentId = user.role === 'department_admin'
+    ? departmentId
+    : typeof body.departmentId === 'string' && body.departmentId.trim() ? body.departmentId.trim() : null;
+  if (targetDepartmentId) {
+    const department = await query<{ id: string }>(
+      `SELECT id FROM core.hospital_department
+       WHERE id=$1 AND hospital_id=$2 AND active`,
+      [targetDepartmentId, hospitalId],
+    );
+    if (!department.rows[0]) throw new HttpError(404, 'Khoa/phòng không thuộc bệnh viện này.');
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'Email không hợp lệ.');
   const initialPasswordHash = await hospitalInitialPasswordHash();
@@ -61,7 +72,7 @@ export const POST = authed(['staff', 'hospital_admin', 'department_admin'], asyn
            org_id, user_id, role, license_no, position, department_id, active
          ) VALUES ($1,$2,$3,$4,$5,$6,true)`,
         [hospitalId, userId, role, body.license || null, body.position || null,
-          user.role === 'department_admin' ? departmentId : body.departmentId || null],
+          targetDepartmentId],
       );
       await client.query(
         `INSERT INTO core.user_role (user_id, role_code, granted_by)

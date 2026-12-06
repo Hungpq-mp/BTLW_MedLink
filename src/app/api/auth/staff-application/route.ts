@@ -1,67 +1,82 @@
-import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { hashPassword, normalizePhone } from '@/server/auth';
-import { query, withTransaction } from '@/server/db';
-import { handler, HttpError, isUniqueViolation, readBody } from '@/server/http';
+import { authed, normalizePhone } from '@/server/auth';
+import { withTransaction } from '@/server/db';
+import { HttpError, readBody } from '@/server/http';
 
-async function uniqueUsername(base: string): Promise<string> {
-  const cleaned = (base || 'user').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 24) || 'user';
-  let candidate = cleaned;
-  for (let i = 0; i < 5; i += 1) {
-    const found = await query('SELECT user_id FROM core.auth_identity WHERE lower(username) = lower($1)', [candidate]);
-    if (!found.rows.length) return candidate;
-    candidate = `${cleaned}${Math.floor(1000 + Math.random() * 9000)}`;
-  }
-  return `${cleaned}${Date.now()}`;
-}
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export const POST = handler(async (req) => {
+export const POST = authed(null, async (req, { user }) => {
   const { name, roleTitle, hospitalId, unit, email, phone, license, message, departmentId, position } = await readBody(req);
-  if (!name || !email || (!hospitalId && !unit)) throw new HttpError(400, 'Cần họ tên, email và bệnh viện.');
-  const normalizedEmail = String(email).trim().toLowerCase();
-  const username = await uniqueUsername(normalizedEmail.split('@')[0]);
-  const passwordHash = await hashPassword(crypto.randomBytes(24).toString('hex'));
-  const normalizedPhone = normalizePhone(phone);
-  try {
-    await withTransaction(async (client) => {
-      let hospital = hospitalId
-        ? await client.query<{ id: string }>(`SELECT id FROM core.organization WHERE id=$1 AND type='hospital' AND status='active'`, [hospitalId])
-        : await client.query<{ id: string }>(`SELECT id FROM core.organization WHERE lower(name)=lower($1) AND type='hospital' AND status='active' ORDER BY created_at LIMIT 1`, [String(unit).trim()]);
-      if (!hospital.rows[0]) throw new HttpError(404, 'Không tìm thấy bệnh viện đang hoạt động.');
-
-      let user = await client.query<{ id: string }>(
-        `SELECT id FROM core.app_user WHERE lower(email)=lower($1)`,
-        [normalizedEmail],
-      );
-      let userId = user.rows[0]?.id;
-      if (!userId) {
-        const created = await client.query<{ id: string }>(
-          `INSERT INTO core.app_user (phone_e164, display_name, email, workplace, bio, status)
-           VALUES ($1,$2,$3,$4,$5,'pending') RETURNING id`,
-          [normalizedPhone, String(name).trim(), normalizedEmail, String(unit || '').trim(), [roleTitle, message].filter(Boolean).join('\n') || null],
-        );
-        userId = created.rows[0].id;
-        await client.query(
-          `INSERT INTO core.auth_identity (user_id, username, password_hash)
-           VALUES ($1,$2,$3)`,
-          [userId, username, passwordHash],
-        );
-      }
-      await client.query(
-        `INSERT INTO core.hospital_membership_application (
-           hospital_id, user_id, department_id, position, license_no, note, status
-         ) VALUES ($1,$2,$3,$4,$5,$6,'pending')
-         ON CONFLICT (hospital_id, user_id) DO UPDATE SET
-           department_id=EXCLUDED.department_id, position=EXCLUDED.position,
-           license_no=EXCLUDED.license_no, note=EXCLUDED.note,
-           status='pending', rejection_reason=NULL, reviewed_at=NULL, updated_at=now()`,
-        [hospital.rows[0].id, userId, departmentId || null, position || roleTitle || null, license || null, message || null],
-      );
-    });
-  } catch (err) {
-    if (isUniqueViolation(err)) throw new HttpError(409, 'Email này đã có trong hệ thống.');
-    throw err;
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) {
+    throw new HttpError(400, 'Họ tên không hợp lệ.');
   }
+  if (typeof email !== 'string' || typeof hospitalId !== 'string' || !UUID_PATTERN.test(hospitalId)) {
+    throw new HttpError(400, 'Email và mã bệnh viện không hợp lệ.');
+  }
+  const normalizedEmail = String(email).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new HttpError(400, 'Email không hợp lệ.');
+  }
+  if (!user.email || normalizedEmail !== String(user.email).trim().toLowerCase()) {
+    throw new HttpError(403, 'Email phải trùng với tài khoản đang đăng nhập.');
+  }
+  const normalizedPhone = normalizePhone(phone);
+  await withTransaction(async (client) => {
+    const hospital = await client.query<{ id: string }>(
+      `SELECT id FROM core.organization
+       WHERE id=$1 AND type='hospital' AND status='active'`,
+      [hospitalId],
+    );
+    if (!hospital.rows[0]) throw new HttpError(404, 'Không tìm thấy bệnh viện đang hoạt động.');
+
+    let targetDepartmentId: string | null = null;
+    if (departmentId !== undefined && departmentId !== null) {
+      if (typeof departmentId !== 'string' || !UUID_PATTERN.test(departmentId)) {
+        throw new HttpError(400, 'Mã khoa/phòng không hợp lệ.');
+      }
+      const department = await client.query<{ id: string }>(
+        `SELECT id FROM core.hospital_department
+         WHERE id=$1 AND hospital_id=$2 AND active`,
+        [departmentId, hospitalId],
+      );
+      if (!department.rows[0]) throw new HttpError(404, 'Khoa/phòng không thuộc bệnh viện này.');
+      targetDepartmentId = department.rows[0].id;
+    }
+
+    const existing = await client.query<{ id: string; status: string }>(
+      `SELECT id, status FROM core.hospital_membership_application
+       WHERE hospital_id=$1 AND user_id=$2
+       FOR UPDATE`,
+      [hospitalId, user.id],
+    );
+    if (existing.rows[0]) {
+      throw new HttpError(409, 'Bạn đã gửi yêu cầu tham gia bệnh viện này.');
+    }
+
+    await client.query(
+      `UPDATE core.app_user
+       SET phone_e164=COALESCE($1, phone_e164),
+           display_name=$2,
+           updated_at=now()
+       WHERE id=$3`,
+      [normalizedPhone, name.trim(), user.id],
+    );
+    await client.query(
+      `INSERT INTO core.hospital_membership_application (
+         hospital_id, user_id, department_id, position, license_no, note, status
+       ) VALUES ($1,$2,$3,$4,$5,$6,'pending')`,
+      [
+        hospital.rows[0].id,
+        user.id,
+        targetDepartmentId,
+        typeof position === 'string' && position.trim()
+          ? position.trim()
+          : typeof roleTitle === 'string' ? roleTitle.trim() : null,
+        typeof license === 'string' ? license.trim() || null : null,
+        typeof message === 'string' ? message.trim().slice(0, 1000) || null : null,
+      ],
+    );
+  });
   return NextResponse.json(
     { message: 'Đã ghi nhận yêu cầu. Quản trị viên sẽ duyệt tài khoản chuyên môn.' },
     { status: 201 },

@@ -75,7 +75,17 @@ export const PATCH = authed(null, async (req, { user }) => {
       }
       if (body.license !== undefined) {
         await client.query(
-          `UPDATE core.org_member SET license_no = $1 WHERE user_id = $2`,
+          `UPDATE core.org_member m
+           SET license_no = $1
+           WHERE m.id = (
+             SELECT m2.id
+             FROM core.org_member m2
+             JOIN core.organization o ON o.id=m2.org_id
+             WHERE m2.user_id=$2 AND m2.active AND m2.revoked_at IS NULL
+               AND o.type='hospital'
+             ORDER BY m2.created_at DESC
+             LIMIT 1
+           )`,
           [body.license || null, user.id],
         );
       }
